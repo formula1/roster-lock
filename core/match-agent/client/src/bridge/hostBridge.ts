@@ -8,12 +8,16 @@ import {
   RequestSelectionRequest, RequestSelectionResponse,
   UpdateGameLauncherSettingsRequest, UpdateGameLauncherSettingsResponse,
   ValidateGameConfigRequest, ValidateGameConfigResponse,
-  InitiateRelayEvent,
+  InitiateRelayEvent, MatchStatusEvent, TrustedResultEvent,
+  EnsureLatestGameLauncherBinaryRequest, EnsureLatestGameLauncherBinaryResponse,
+  CheckGameLauncherBinaryRequest, CheckGameLauncherBinaryResponse,
+  NetworkReport, GetNetworkReportResponse,
 } from "@roster-lock/types";
+import { checkBinary, ensureLatestBinary } from "./ensureLatestBinary";
 import { UserKeyPair } from "@roster-lock/ts-client";
 import { listAvailableGameLaunchers, validateGameLauncherGameConfig } from "../api/matchAgent";
 import { PlayerSlot } from "../context/JoinSettingsContext";
-import { DownloadSession } from "../context/DownloadSessionContext";
+import { MatchSession } from "../hooks/useMatchRun";
 
 export type PendingLightbox = (
   | { type: "install", pluginName: string, resolve: () => void, reject: (e: Error) => void }
@@ -35,7 +39,8 @@ export function useHostBridge(args: {
   identityKeys: UserKeyPair,
   machineId: string,
   playerSlots: Array<PlayerSlot>,
-  onInitiateRelay: (session: DownloadSession) => void,
+  networkReport: NetworkReport | null,
+  onInitiateRelay: (session: MatchSession) => void,
 }) {
   const { iframeRef, iframeLoaded, matchAgent, identityKeys, machineId, playerSlots, onInitiateRelay } = args;
 
@@ -124,6 +129,25 @@ export function useHostBridge(args: {
       }
     );
 
+    bridge.onRequest(
+      MATCHMAKER_BRIDGE_PATHS.ensureLatestGameLauncherBinary,
+      ({ pluginName }: EnsureLatestGameLauncherBinaryRequest): Promise<EnsureLatestGameLauncherBinaryResponse> => {
+        return ensureLatestBinary(latest.current.matchAgent.url, latest.current.matchAgent.authCode, pluginName);
+      }
+    );
+
+    bridge.onRequest(
+      MATCHMAKER_BRIDGE_PATHS.checkGameLauncherBinary,
+      ({ pluginName }: CheckGameLauncherBinaryRequest): Promise<CheckGameLauncherBinaryResponse> => {
+        return checkBinary(latest.current.matchAgent.url, latest.current.matchAgent.authCode, pluginName);
+      }
+    );
+
+    bridge.onRequest(
+      MATCHMAKER_BRIDGE_PATHS.getNetworkReport,
+      (): GetNetworkReportResponse => latest.current.networkReport,
+    );
+
     bridge.onEvent(MATCHMAKER_BRIDGE_PATHS.initiateRelay, (payload: InitiateRelayEvent) => {
       if (!pendingSelectionRef.current) return;
       latest.current.onInitiateRelay({
@@ -131,9 +155,10 @@ export function useHostBridge(args: {
         rosterConfig: payload.rosterConfig,
         gameLauncherPlugin: payload.gameLauncherPlugin,
         gameConfig: pendingGameConfigRef.current,
-        playerSelections: pendingSelectionRef.current as DownloadSession["playerSelections"],
+        playerSelections: pendingSelectionRef.current as MatchSession["playerSelections"],
         isHost: payload.isHost,
         coordinator: payload.coordinator,
+        ...(payload.machine ? { machine: payload.machine } : {}),
       });
     });
 
@@ -171,8 +196,18 @@ export function useHostBridge(args: {
     setPendingLightbox(null);
   };
 
+  // Host -> guest pushes about the match initiateRelay started. Dropped when
+  // no bridge is up (the iframe reloaded mid-match) - the guest re-derives
+  // what it needs from its own backend in that case.
+  const sendMatchStatus = (status: MatchStatusEvent) => {
+    bridgeRef.current?.sendEvent(MATCHMAKER_BRIDGE_PATHS.matchStatus, status);
+  };
+  const sendTrustedResult = (result: TrustedResultEvent) => {
+    bridgeRef.current?.sendEvent(MATCHMAKER_BRIDGE_PATHS.trustedResult, result);
+  };
+
   return {
-    connected, connectionError, pendingLightbox,
+    connected, connectionError, pendingLightbox, sendMatchStatus, sendTrustedResult,
     resolveInstallLightbox, cancelInstallLightbox, resolveSelectionLightbox, cancelSelectionLightbox,
   };
 }

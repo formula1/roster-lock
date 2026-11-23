@@ -1,19 +1,19 @@
 import { ChangeEvent, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { useMatchAgent } from "../../context/MatchAgentContext";
 import { useIdentity } from "../../context/IdentityContext";
 import { useJoinSettings } from "../../context/JoinSettingsContext";
-import { useDownloadSession } from "../../context/DownloadSessionContext";
 import { useHostBridge } from "../../bridge/hostBridge";
 import { Lightbox } from "../../components/Lightbox";
 import { InstallGameLauncherLightbox } from "../../components/InstallGameLauncherLightbox";
 import { SelectionBoard } from "../../components/Selection";
+import { MatchRunBar, MatchRunPanel } from "../../components/MatchRunPanel";
+import { MatchSession, useMatchRun } from "../../hooks/useMatchRun";
+import { GameProcessList } from "../../components/GameProcessList";
+import { NetworkGate } from "../../components/NetworkGate";
+import { useNetwork } from "../../context/NetworkContext";
 
 const STORAGE_KEY = "match-agent-client:matchmaker-url";
 const SAVED_STORAGE_KEY = "match-agent-client:saved-matchmaker-urls";
-// No real hosted default exists yet - this points at titled-room/client's
-// local dev server, the only matchmaker this repo currently ships.
-const DEFAULT_URL = "http://localhost:5183";
 
 type SavedMatchmaker = { title: string, url: string };
 
@@ -32,10 +32,15 @@ export function MatchMakingPage() {
   const matchAgent = useMatchAgent();
   const identity = useIdentity();
   const { playerSlots } = useJoinSettings();
-  const { setSession } = useDownloadSession();
-  const navigate = useNavigate();
+  // The match the iframe handed off (initiateRelay). Run here rather than on
+  // a page of its own so the iframe stays loaded while the game runs.
+  const [session, setSession] = useState<MatchSession | null>(null);
+  const [showRun, setShowRun] = useState(false);
+  const [showGames, setShowGames] = useState(false);
+  const { check: networkCheck } = useNetwork();
 
-  const [url, setUrl] = useState(() => localStorage.getItem(STORAGE_KEY) || DEFAULT_URL);
+  // No hosted default: a matchmaker is whatever URL the player enters.
+  const [url, setUrl] = useState(() => localStorage.getItem(STORAGE_KEY) || "");
   const [title, setTitle] = useState("");
   const [savedUrls, setSavedUrls] = useState<Array<SavedMatchmaker>>(loadSaved);
   const [selectedSaved, setSelectedSaved] = useState("");
@@ -46,7 +51,7 @@ export function MatchMakingPage() {
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const {
-    connectionError, pendingLightbox,
+    connectionError, pendingLightbox, sendMatchStatus, sendTrustedResult,
     resolveInstallLightbox, cancelInstallLightbox, resolveSelectionLightbox, cancelSelectionLightbox,
   } = useHostBridge({
       iframeRef,
@@ -55,11 +60,22 @@ export function MatchMakingPage() {
       identityKeys: identity.keys,
       machineId: identity.machineId,
       playerSlots,
-      onInitiateRelay: (session) => {
-        setSession(session);
-        navigate("/download");
+      networkReport: networkCheck.status === "done" ? networkCheck.report : null,
+      onInitiateRelay: (next) => {
+        setSession(next);
+        setShowRun(true);
       },
     });
+
+  const run = useMatchRun(session, {
+    onStatus: (status) => {
+      sendMatchStatus(status);
+      // Out of the way once the game window is up; back if something broke.
+      if (status.status === "playing") setShowRun(false);
+      if (status.status === "error") setShowRun(true);
+    },
+    onTrustedResult: (relayRoomId, result) => sendTrustedResult({ relayRoomId, result }),
+  });
 
   useEffect(() => {
     if (!connectionError) return;
@@ -79,7 +95,7 @@ export function MatchMakingPage() {
   // matchmaker without an extra click. A manual Connect button remains below
   // in case this first attempt fails (e.g. a stale/unreachable saved URL).
   useEffect(() => {
-    handleConnect(url);
+    if (url) handleConnect(url);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -153,22 +169,40 @@ export function MatchMakingPage() {
           onChange={handleUrlChange}
         />
         <button type="button" onClick={handleSaveCurrent} disabled={!title.trim()}>Save</button>
-        <button type="button" onClick={() => handleConnect()}>Connect</button>
+        <button type="button" onClick={() => handleConnect()} disabled={!url.trim()}>Connect</button>
+        <button type="button" onClick={() => setShowGames(true)}>Games</button>
       </div>
 
       {errorMessage && <p className="error">{errorMessage}</p>}
 
-      {connecting && connectedUrl && (
-        <div className="matchmaker-frame-wrap">
-          <iframe
-            ref={iframeRef}
-            src={connectedUrl}
-            className="matchmaker-frame"
-            title="Matchmaker"
-            onLoad={() => setIframeLoaded(Date.now())}
-            onError={handleIframeError}
-          />
-        </div>
+      {run && !showRun && <MatchRunBar run={run} onShow={() => setShowRun(true)} />}
+
+      {/* No matchmaker until this machine is known to be connectable. */}
+      <NetworkGate>
+        {connecting && connectedUrl && (
+          <div className="matchmaker-frame-wrap">
+            <iframe
+              ref={iframeRef}
+              src={connectedUrl}
+              className="matchmaker-frame"
+              title="Matchmaker"
+              onLoad={() => setIframeLoaded(Date.now())}
+              onError={handleIframeError}
+            />
+          </div>
+        )}
+      </NetworkGate>
+
+      {showGames && !pendingLightbox && (
+        <Lightbox onClose={() => setShowGames(false)}>
+          <GameProcessList onHide={() => setShowGames(false)} />
+        </Lightbox>
+      )}
+
+      {run && showRun && !showGames && !pendingLightbox && (
+        <Lightbox onClose={() => setShowRun(false)}>
+          <MatchRunPanel run={run} onHide={() => setShowRun(false)} />
+        </Lightbox>
       )}
 
       {pendingLightbox?.type === "install" && (

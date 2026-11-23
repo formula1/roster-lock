@@ -5,7 +5,7 @@
 // @roster-lock/ts-client - see that package's README/index.ts for the
 // asset-loading surface games actually consume.
 
-import { PlatformTarget, PiecePreview, RosterLockV1Config, RosterLockPiece } from "@roster-lock/types";
+import { PlatformTarget, PiecePreview, RosterLockV1Config, RosterLockPiece, GameEndedResult } from "@roster-lock/types";
 import { MessageBridge } from "@roster-lock/utils";
 
 export type GameLauncherLocalSettings = {
@@ -35,7 +35,10 @@ async function matchAgentFetch(
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(body.error || `Match agent request to ${path} failed (${res.status})`);
+    // context carries structured detail, e.g. { code: "connection_failed" }.
+    throw Object.assign(new Error(body.error || `Match agent request to ${path} failed (${res.status})`), {
+      context: body.context,
+    });
   }
   return res;
 }
@@ -235,6 +238,18 @@ export type GameProcessSummary = {
   handleId: string,
   pluginName: string,
   exited: false | { code: number },
+  relayRoomId: string,
+  // Set once the plugin reported a winner (see TrustedGameResult).
+  result: GameEndedResult | null,
+};
+
+// A result the game-launcher plugin read from the game itself (its
+// gameEnded) - pushed by gameProcessesWs as its own "trustedResult" event.
+export type TrustedGameResult = {
+  handleId: string,
+  pluginName: string,
+  relayRoomId: string,
+  result: GameEndedResult,
 };
 
 export async function listGameProcesses(
@@ -250,7 +265,8 @@ export async function listGameProcesses(
 // unsubscribe function that closes the socket.
 export function subscribeToGameProcesses(
   matchAgentUrl: string, authCode: string,
-  onUpdate: (processes: Array<GameProcessSummary>) => void, onError: (error: Error) => void
+  onUpdate: (processes: Array<GameProcessSummary>) => void, onError: (error: Error) => void,
+  onTrustedResult?: (result: TrustedGameResult) => void,
 ): () => void {
   const wsUrl = new URL("/v1/game-launcher/processes", matchAgentUrl);
   wsUrl.protocol = wsUrl.protocol === "https:" ? "wss:" : "ws:";
@@ -261,6 +277,7 @@ export function subscribeToGameProcesses(
   ws.addEventListener("message", (event) => bridge.handleMessage(JSON.parse(event.data)));
   ws.addEventListener("error", () => onError(new Error("Lost connection to match agent")));
   bridge.onEvent("processes", (processes) => onUpdate(processes));
+  if (onTrustedResult) bridge.onEvent("trustedResult", (result) => onTrustedResult(result));
 
   return () => ws.close();
 }
@@ -358,5 +375,27 @@ export async function listDirectory(
   if (extension) params.set("extension", extension);
   const query = params.toString();
   const res = await matchAgentFetch(matchAgentUrl, authCode, `/util/file-system/list${query ? `?${query}` : ""}`);
+  return res.json();
+}
+
+// What a direct-ip coordinator found when checking this machine's network
+// (see core/match-agent's network-check route).
+export type RawNetworkReport = {
+  publicIp: string | null,
+  tcpReachable: boolean | null,
+  portBusy: boolean,
+  udpReachable: boolean,
+  symmetricNat: boolean | null,
+  tcpProof: { payload: Record<string, unknown>, signature: string } | null,
+};
+
+export async function checkNetwork(
+  matchAgentUrl: string, authCode: string, coordinatorUrl: string, port: number
+): Promise<RawNetworkReport> {
+  const res = await matchAgentFetch(matchAgentUrl, authCode, "/v1/network-check", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ coordinatorUrl, port }),
+  });
   return res.json();
 }
