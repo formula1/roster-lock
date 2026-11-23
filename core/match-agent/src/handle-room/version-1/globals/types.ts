@@ -1,8 +1,8 @@
 
-import { EventEmitter } from "node:events";
+import { ISimpleEventEmitter, createSimpleEmitter } from "@roster-lock/utils";
 import { IFolderDB } from "./FolderDB";
 import { PluginManager } from "@roster-lock/plugin-runtime";
-import { GameProcessHandle, HandleFullSelectionArg } from "@roster-lock/types";
+import { GameEndedResult, GameProcessHandle, HandleFullSelectionArg } from "@roster-lock/types";
 
 // Known upfront (CLI --port) rather than read off a listening socket, so it's
 // a plain value in the common case - getPort() only needs to be lazy for
@@ -16,9 +16,24 @@ export type MatchAgentSelfInfo = {
 // pluginName is kept alongside the handle (not just the handleId key) so a
 // process can be listed/identified without a caller having to already know
 // which plugin started it - see game-launcher/process.ts's listGameProcesses.
+//
+// relayRoomId/result let a client tie a finished game back to the match it
+// started (e.g. a matchmaker reporting the winner) - result is only set once
+// the plugin's gameEnded fires, which it may never do (crash, early quit).
 export type ProcessHandleEntry = {
   pluginName: string,
   handle: GameProcessHandle,
+  relayRoomId: string,
+  result?: GameEndedResult,
+}
+
+// Payload of processEvents' "trustedResult" (and gameProcessesWs's event of
+// the same name) - a result the plugin read from the game itself.
+export type TrustedResult = {
+  handleId: string,
+  pluginName: string,
+  relayRoomId: string,
+  result: GameEndedResult,
 }
 
 // What bindStepsToBridge already computes once a room's selection protocol
@@ -44,10 +59,24 @@ export type V1Env = {
   // itself; there's no persistent process-supervision story here).
   processHandles: Map<string, ProcessHandleEntry>,
   gameCompletionContext: Map<string, GameCompletionContext>,
-  // Fires "changed" whenever processHandles gains an entry or one of its
-  // handles reports exit/crash - what game-launcher/process.ts's gameProcessesWs
-  // listens on to push a fresh listGameProcesses-shaped snapshot, so a
-  // client can watch process status live instead of polling
-  // /game-launcher/processes.
-  processEvents: EventEmitter,
+  // What game-launcher/process.ts's gameProcessesWs listens on, so a client
+  // can watch process status live instead of polling /game-launcher/processes.
+  processEvents: ProcessEvents,
+}
+
+// One typed emitter per event, rather than a string-keyed EventEmitter, so
+// each event's payload is checked at both ends.
+export type ProcessEvents = {
+  // processHandles gained an entry, or one of its handles exited, crashed
+  // or reported a result.
+  changed: ISimpleEventEmitter<[]>,
+  // A plugin's gameEnded reported a result.
+  trustedResult: ISimpleEventEmitter<[TrustedResult]>,
+};
+
+export function createProcessEvents(): ProcessEvents {
+  return {
+    changed: createSimpleEmitter<[]>(),
+    trustedResult: createSimpleEmitter<[TrustedResult]>(),
+  };
 }

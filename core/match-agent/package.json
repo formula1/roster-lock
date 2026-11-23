@@ -37,11 +37,11 @@
     "@roster-lock/dl-archive-tar": "workspace:*",
     "@roster-lock/dl-compression-gzip": "workspace:*",
     "@roster-lock/dl-protocol-http": "workspace:*",
-    "@roster-lock/piece-selection-sort-most-used-locally": "workspace:*",
-    "@roster-lock/piece-selection-sort-highest-winrate-locally": "workspace:*",
-    "@roster-lock/game-launcher-ikemen-go": "workspace:*",
     "@roster-lock/game-launcher-headless": "workspace:*",
+    "@roster-lock/game-launcher-ikemen-go": "workspace:*",
     "@roster-lock/match-agent-client": "workspace:*",
+    "@roster-lock/piece-selection-sort-highest-winrate-locally": "workspace:*",
+    "@roster-lock/piece-selection-sort-most-used-locally": "workspace:*",
     "@roster-lock/relay-conformance": "workspace:*",
     "@roster-lock/relay-server-hosted": "workspace:*",
     "@types/async": "^3.2.25",
@@ -56,6 +56,7 @@
     "vitest": "^4.1.5"
   },
   "dependencies": {
+    "@roster-lock/direct-ip-coordinator": "workspace:^",
     "@roster-lock/plugin-runtime": "workspace:^",
     "@roster-lock/shared": "workspace:*",
     "@roster-lock/types": "workspace:*",
