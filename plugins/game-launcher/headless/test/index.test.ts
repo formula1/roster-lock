@@ -32,7 +32,7 @@ describe("headless game-launcher plugin", () => {
       await vi.advanceTimersByTimeAsync(50);
 
       expect(handle.exited).toEqual({ code: 0 });
-      expect(gameEnded).toHaveBeenCalledExactlyOnceWith({ winners: ["pk-a:0"] });
+      expect(gameEnded).toHaveBeenCalledExactlyOnceWith({ kind: "winners", value: { winners: ["pk-a:0"] } });
     } finally {
       vi.useRealTimers();
     }

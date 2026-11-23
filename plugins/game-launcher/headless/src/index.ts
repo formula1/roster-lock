@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { JSONSchemaType } from "ajv";
-import { GameLauncherPlugin, GameProcessHandle, PiecePreview, PlayerId } from "@roster-lock/types";
+import { GameLauncherPlugin, GameProcessHandle, PiecePreview, PlayerId, GAME_RESULT_KINDS } from "@roster-lock/types";
 
 // Test-only: lets an automated test (or a human, via match-agent-client)
 // simulate a match ending without a real engine binary, real process, or
@@ -135,7 +135,7 @@ const Headless: GameLauncherPlugin<HeadlessGameConfig> = {
 
     const timer = setTimeout(()=>{
       settleExit(0);
-      if(winners.length > 0) args.gameEnded({ winners });
+      if(winners.length > 0) args.gameEnded({ kind: GAME_RESULT_KINDS.winners, value: { winners } });
     }, resultDelayMs);
     // Same reasoning as a real spawned child's unref() (see ikemen-go's
     // startGame) - this timer alone shouldn't keep the caller's process alive.
