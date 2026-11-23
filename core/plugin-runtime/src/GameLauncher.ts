@@ -1,3 +1,4 @@
+import { SIGNATURE } from "@roster-lock/utils";
 import { mkdir, writeFile, unlink, readFile, readdir, rm } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import {
@@ -8,7 +9,9 @@ import {
   AnyGameLauncherPlugin, ConnectionConfig, ConnectionSetup, StartGameArgs, GameProcessHandle, PlatformTarget,
   RosterLockV1Config, PiecePreview,
 } from "@roster-lock/types";
-import { registerAsHost, awaitHostAddress, getLocalNetworkAddresses } from "@roster-lock/direct-ip-coordinator";
+import {
+  registerAsHost, awaitHostAddress, getLocalNetworkAddresses, negotiateDirectConnection,
+} from "@roster-lock/direct-ip-coordinator";
 import { getPluginModuleByName, getPluginFullOfType } from "./plugin-management";
 import type { PluginManager } from "./PluginHandler";
 
@@ -277,8 +280,13 @@ export class GameLauncher implements IGameLauncher {
     connectionSetup: ConnectionSetup, request: StartGameRequest
   ): Promise<GameProcessHandle> {
     const plugin = await this.moduleFor(pluginName);
-    const connectionConfig = await this.resolveConnectionConfig(connectionSetup, request.relayRoomId);
-    const { filePath, cleanup } = await this.writePrivateKeyFile(pluginName, request.currentMachine.privateKey);
+    const { connectionConfig, closeConnection } = await this.resolveConnectionConfig(connectionSetup, request);
+    const { filePath, cleanup: cleanupKey } = await this.writePrivateKeyFile(pluginName, request.currentMachine.privateKey);
+    // A tunnel (see @roster-lock/direct-ip-coordinator's tunnel.ts) has to
+    // outlive the game's whole connection, so it closes with the game.
+    const cleanup = async ()=>{
+      await Promise.all([cleanupKey(), closeConnection().catch(()=>{})]);
+    };
 
     const args: StartGameArgs<unknown> = {
       ...request,
@@ -314,9 +322,32 @@ export class GameLauncher implements IGameLauncher {
   // exists to centralize). "room"/"internal" already are what a plugin needs
   // as-is, nothing to resolve.
   private async resolveConnectionConfig(
-    setup: ConnectionSetup, relayRoomId: string
-  ): Promise<ConnectionConfig> {
-    if(setup.type !== "direct-tcp") return setup;
+    setup: ConnectionSetup, request: StartGameRequest
+  ): Promise<{ connectionConfig: ConnectionConfig, closeConnection: () => Promise<void> }> {
+    const noop = async ()=>{};
+    if(setup.type !== "direct-tcp") return { connectionConfig: setup, closeConnection: noop };
+    const { relayRoomId } = request;
+
+    if(setup.party === "negotiate"){
+      const connection = await negotiateDirectConnection({
+        coordinatorUrl: setup.coordinatorUrl,
+        roomId: relayRoomId,
+        machineId: request.currentMachine.machineId,
+        listenPort: setup.port,
+        localAddresses: getLocalNetworkAddresses(),
+        preferHost: setup.preferHost,
+        // The same per-match key the relay room knows this machine by.
+        sign: (payload)=>SIGNATURE.ASYMMETRIC.createSignature(
+          request.currentMachine.privateKey as Parameters<typeof SIGNATURE.ASYMMETRIC.createSignature>[0], payload
+        ),
+      });
+      return {
+        connectionConfig: connection.party === "host"
+          ? { type: "direct-tcp", party: "host", port: connection.port }
+          : { type: "direct-tcp", party: "client", port: connection.port, hostIp: connection.hostIp },
+        closeConnection: ()=>connection.close(),
+      };
+    }
 
     if(setup.party === "host"){
       // Best-effort, not awaited: registerAsHost only resolves once the
@@ -328,11 +359,14 @@ export class GameLauncher implements IGameLauncher {
       registerAsHost(setup.coordinator, {
         roomKey: relayRoomId, listenPort: setup.port, localAddresses: getLocalNetworkAddresses(),
       }).catch(()=>{});
-      return { type: "direct-tcp", party: "host", port: setup.port };
+      return { connectionConfig: { type: "direct-tcp", party: "host", port: setup.port }, closeConnection: noop };
     }
 
     const hostAddress = await awaitHostAddress(setup.coordinator, relayRoomId);
-    return { type: "direct-tcp", party: "client", port: setup.port, hostIp: hostAddress.ip };
+    return {
+      connectionConfig: { type: "direct-tcp", party: "client", port: setup.port, hostIp: hostAddress.ip },
+      closeConnection: noop,
+    };
   }
 
   private moduleFor(pluginName: string){

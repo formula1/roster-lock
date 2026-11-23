@@ -171,12 +171,14 @@ describe('PieceSort', () => {
       lockConfig: { engine: { name: 'test-engine' } } as any,
       localUsers: ['user-a'],
       userSelections: { 'user-a': { character: [{ id: 'ryu', required: {} }] } } as any,
-      winners: ['user-a'],
+      result: { kind: 'winners', value: { winners: ['user-a'] } },
     };
     await expect(pluginManager.pieceSort.handleGameComplete(arg)).resolves.toBeUndefined();
 
     const goodDataDir = join(pluginDir, 'data', 'good-plugin');
     const recorded = JSON.parse(await readFile(join(goodDataDir, 'handleGameComplete-arg.json'), 'utf-8'));
-    expect(recorded).toMatchObject({ winners: ['user-a'], dataDir: goodDataDir });
+    expect(recorded).toMatchObject({
+      result: { kind: 'winners', value: { winners: ['user-a'] } }, winners: ['user-a'], dataDir: goodDataDir,
+    });
   });
 });
