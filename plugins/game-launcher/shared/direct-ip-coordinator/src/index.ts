@@ -22,3 +22,10 @@ export { getLocalNetworkAddresses } from "./localAddress";
 export {
   HostRegisterMessage, ClientRegisterMessage, RegisterMessage, HostAddressMessage,
 } from "./protocol";
+export {
+  negotiateDirectConnection, signedRegistration, coordinatorSocketUrl, rendezvousFilePath, NEGOTIATE_SIGNATURE_SERVICE,
+  NegotiatedRole, NegotiatedConnection, NegotiateOptions,
+} from "./negotiate";
+export { openTunnelClient, openTunnelHost, Tunnel, IceServer, Signal, SignalChannel } from "./tunnel";
+export { ConnectionFailedError, ConnectionFailureStage, isConnectionFailedError } from "./errors";
+export { checkNetwork, NetworkReport, TcpProof } from "./networkCheck";
