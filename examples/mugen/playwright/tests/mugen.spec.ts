@@ -7,7 +7,7 @@ import { loadEnvVars } from "../../integration/src/lib/env";
 import { ROSTER_LOCK_PATH, ENV_VARS_DIR } from "../../integration/src/constants";
 import { requiredPickCounts } from "../src/lib/roster";
 import { buildMatchAgent, startPlayerMatchAgent, PlayerMatchAgent } from "../src/lib/matchAgentProcess";
-import { startViteServer, MATCH_AGENT_CLIENT_PORT, TITLED_ROOM_CLIENT_PORT } from "../src/lib/viteServers";
+import { startViteServer, MATCH_AGENT_CLIENT_PORT, TITLED_ROOM_CLIENT_PORT, seedMatchmakerUrl } from "../src/lib/viteServers";
 
 // Real Ikemen GO install, same prerequisite as
 // examples/mugen/integration/src/run.ts's --binary-location (there taken as
@@ -144,6 +144,7 @@ async function retryUntilVisible(
 async function connectAndLogin(
   page: Page, matchAgent: PlayerMatchAgent, credentials: { username: string, password: string }
 ): Promise<FrameLocator> {
+  await seedMatchmakerUrl(page);
   await page.goto(MATCH_AGENT_CLIENT_URL);
 
   // No dedicated /connect URL to wait for - App.tsx's ConnectOrApp renders
@@ -250,18 +251,21 @@ async function makeSelection(page: Page, frame: FrameLocator): Promise<void> {
 }
 
 async function downloadAndStartGame(page: Page): Promise<void> {
-  // No explicit action needed for the redirect here - RoomDetailPage's own
-  // websocket receives GAME_HAS_STARTED and calls bridge.initiateRelay
-  // automatically once the host starts the match, which this page's
-  // onInitiateRelay turns into navigate("/download").
+  // No explicit action needed here - RoomDetailPage's own websocket receives
+  // GAME_HAS_STARTED and calls bridge.initiateRelay automatically once the
+  // host starts the match, which MatchMakingPage turns into its match-run
+  // lightbox (the matchmaker iframe stays loaded underneath).
   await expect(page.getByRole("heading", { name: "Downloading" })).toBeVisible({ timeout: 30_000 });
 
-  // No click needed - DownloadPage starts the game itself as soon as the
-  // real tar download over the relay finishes. Generous timeout: the
-  // direct-tcp *client* party blocks server-side on the coordinator until
-  // the host confirms listening (see examples/mugen/README.md), on top of
-  // the download itself.
-  await expect(page.getByRole("heading", { name: "Games" })).toBeVisible({ timeout: 5 * 60 * 1000 });
+  // No click needed - the match run starts the game itself as soon as the
+  // real tar download over the relay finishes, then hides its lightbox
+  // behind a "Match in progress" bar. Generous timeout: the direct-tcp
+  // *client* party blocks server-side on the coordinator until the host
+  // confirms listening (see examples/mugen/README.md), on top of the
+  // download itself.
+  await expect(page.locator(".match-run-bar")).toContainText("Match in progress", { timeout: 5 * 60 * 1000 });
+  await page.getByRole("link", { name: "Games" }).click();
+  await expect(page.getByRole("heading", { name: "Games" })).toBeVisible({ timeout: 15_000 });
   const row = page.locator(".game-process-row").first();
   await expect(row).toContainText("Running", { timeout: 30_000 });
 
