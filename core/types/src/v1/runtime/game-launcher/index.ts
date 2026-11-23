@@ -55,6 +55,11 @@ type RoomOrInternalConnection = (
 export type ConnectionSetup = (
   | { type: "direct-tcp", party: "host", port: number, coordinator: { host: string, port: number } }
   | { type: "direct-tcp", party: "client", port: number, coordinator: { host: string, port: number } }
+  // Neither side is told up front whether it hosts: both register with a
+  // negotiating coordinator (the website's direct-ip-game-coordinator), which
+  // picks localhost / LAN / whichever player is reachable from the internet.
+  // preferHost is the matchmaker's choice, tried first.
+  | { type: "direct-tcp", party: "negotiate", port: number, coordinatorUrl: string, preferHost: boolean }
   | RoomOrInternalConnection
 );
 
@@ -93,9 +98,49 @@ export type GameProcessHandle = {
 // ended (e.g. by parsing an engine-specific end-of-match log). The framework's
 // own gameEnded implementation (see StartGameArgs.gameEnded) is what fans
 // this out to installed piece-selection-sort plugins' handleGameComplete.
+//
+// Results differ by game - a fighting game has winners, a racing game a
+// finishing order - so `value` is whatever the game produces. A matchmaker
+// built for a game reads `value` directly. `kind` names the shape of `value`,
+// so a consumer that doesn't know the game (piece-selection-sort plugins)
+// can still use results of a shape it recognises, and so a logged result
+// says what it is. The well-known kinds are below; anything else is the
+// game's own.
 export type GameEndedResult = {
-  winners: Array<PlayerId>,
+  kind: string,
+  value: unknown,
 };
+
+export const GAME_RESULT_KINDS = {
+  // value: { winners: Array<PlayerId> } - everyone else lost.
+  winners: "winners",
+  // value: { placements: Array<Array<PlayerId>> } - finishing order, best
+  // first; players sharing an inner array tied.
+  placement: "placement",
+} as const;
+
+export type WinnersResult = { kind: typeof GAME_RESULT_KINDS.winners, value: { winners: Array<PlayerId> } };
+export type PlacementResult = { kind: typeof GAME_RESULT_KINDS.placement, value: { placements: Array<Array<PlayerId>> } };
+
+function isStringArray(value: unknown): value is Array<string> {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+// The winners of a result of a well-known kind (a placement's first place),
+// or null for a kind this doesn't know or a malformed value.
+export function readWinners(result: GameEndedResult): Array<PlayerId> | null {
+  const value = result.value as Record<string, unknown> | null;
+  if (!value || typeof value !== "object") return null;
+  if (result.kind === GAME_RESULT_KINDS.winners) {
+    return isStringArray(value.winners) ? value.winners : null;
+  }
+  if (result.kind === GAME_RESULT_KINDS.placement) {
+    const placements = value.placements;
+    if (!Array.isArray(placements) || !placements.every(isStringArray)) return null;
+    return placements[0] ?? [];
+  }
+  return null;
+}
 
 // What a game-launcher plugin's getPreview/useDefaultPreview resolve to -
 // "image" covers every sprite-based engine (Ikemen included); "model" is
