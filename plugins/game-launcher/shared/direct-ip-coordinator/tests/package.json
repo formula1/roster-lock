@@ -1,0 +1,25 @@
+{
+  "name": "@roster-lock/direct-ip-coordinator-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "End-to-end tests for the direct-IP coordinator: runs the real server (wrangler, locally) and two real clients against it, then plays a game connection over whatever route they were given.",
+  "license": "JSON",
+  "author": "Sam Tobia",
+  "type": "commonjs",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@roster-lock/direct-ip-coordinator": "workspace:*",
+    "@roster-lock/direct-ip-coordinator-server": "workspace:*",
+    "@roster-lock/direct-ip-coordinator-types": "workspace:*",
+    "@roster-lock/utils": "workspace:*",
+    "@types/node": "^25.9.1",
+    "@types/ws": "^8.18.1",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.5",
+    "wrangler": "^4.110.0",
+    "ws": "^8.19.0"
+  }
+}
