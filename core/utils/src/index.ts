@@ -3,6 +3,7 @@ export * from "./array";
 export * from "./buffer";
 export * from "./crypto";
 export * from "./MessageBridge";
+export * from "./DOMessageBridge";
 export * from "./Promise";
 export * from "./Router";
 export * from "./SimpleMessenger";
