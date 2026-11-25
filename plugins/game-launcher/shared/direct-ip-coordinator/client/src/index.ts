@@ -23,9 +23,10 @@ export {
   HostRegisterMessage, ClientRegisterMessage, RegisterMessage, HostAddressMessage,
 } from "./protocol";
 export {
-  negotiateDirectConnection, signedRegistration, coordinatorSocketUrl, rendezvousFilePath, NEGOTIATE_SIGNATURE_SERVICE,
+  negotiateDirectConnection, signedConnection, coordinatorSocketUrl, rendezvousFilePath,
+  NEGOTIATE_CONNECT_SIGNATURE_SERVICE,
   NegotiatedRole, NegotiatedConnection, NegotiateOptions,
 } from "./negotiate";
-export { openTunnelClient, openTunnelHost, Tunnel, IceServer, Signal, SignalChannel } from "./tunnel";
+export { createTunnelClient, createTunnelHost, Tunnel, TunnelClient, TunnelHost, IceServer } from "./tunnel";
 export { ConnectionFailedError, ConnectionFailureStage, isConnectionFailedError } from "./errors";
 export { checkNetwork, NetworkReport, TcpProof } from "./networkCheck";

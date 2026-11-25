@@ -22,7 +22,8 @@ WORKDIR /app
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY core/types/package.json core/types/
 COPY core/utils/package.json core/utils/
-COPY plugins/game-launcher/shared/direct-ip-coordinator/package.json plugins/game-launcher/shared/direct-ip-coordinator/
+COPY plugins/game-launcher/shared/direct-ip-coordinator/types/package.json plugins/game-launcher/shared/direct-ip-coordinator/types/
+COPY plugins/game-launcher/shared/direct-ip-coordinator/client/package.json plugins/game-launcher/shared/direct-ip-coordinator/client/
 COPY examples/services/coordinators/direct-ip/package.json examples/services/coordinators/direct-ip/
 
 RUN pnpm install --filter @roster-lock/direct-ip-coordinator-service... --frozen-lockfile --ignore-scripts
@@ -30,10 +31,11 @@ RUN pnpm install --filter @roster-lock/direct-ip-coordinator-service... --frozen
 # Copy source code
 COPY core/types/ core/types/
 COPY core/utils/ core/utils/
-COPY plugins/game-launcher/shared/direct-ip-coordinator/ plugins/game-launcher/shared/direct-ip-coordinator/
+COPY plugins/game-launcher/shared/direct-ip-coordinator/types/ plugins/game-launcher/shared/direct-ip-coordinator/types/
+COPY plugins/game-launcher/shared/direct-ip-coordinator/client/ plugins/game-launcher/shared/direct-ip-coordinator/client/
 COPY examples/services/coordinators/direct-ip/ examples/services/coordinators/direct-ip/
 
-# Build @roster-lock/utils, @roster-lock/direct-ip-coordinator and the
+# Build @roster-lock/utils, @roster-lock/direct-ip-coordinator(-types) and the
 # service itself, in dependency order.
 RUN pnpm --filter @roster-lock/direct-ip-coordinator-service... run build
 

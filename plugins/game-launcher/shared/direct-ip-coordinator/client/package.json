@@ -22,6 +22,8 @@
     "ws": "^8.19.0"
   },
   "dependencies": {
+    "@roster-lock/direct-ip-coordinator-types": "workspace:*",
+    "@roster-lock/utils": "workspace:*",
     "werift": "0.26.0"
   }
 }
