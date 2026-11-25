@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "es2024",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["@cloudflare/workers-types"],
+    "lib": ["es2024"],
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "allowSyntheticDefaultImports": true,
+    "noEmit": true,
+    "sourceMap": true,
+    "removeComments": true,
+    "noImplicitAny": true
+  },
+  "files": ["src/index.ts"],
+  "include": ["./typings", "./types"],
+  "exclude": ["node_modules", "test", "**/*.spec.ts", "**/*.test.ts"]
+}
