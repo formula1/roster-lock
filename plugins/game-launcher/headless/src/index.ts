@@ -72,6 +72,12 @@ const Headless: GameLauncherPlugin<HeadlessGameConfig> = {
   publicInfo: {
     title: "Headless (Test Fixture)",
     description: "Reports a configured result immediately (or after a delay), with no real process. Test-only.",
+    supportedPlatforms: [
+      { platform: "win32", arch: "x64" },
+      { platform: "linux", arch: "x64" },
+      { platform: "darwin", arch: "x64" },
+      { platform: "darwin", arch: "arm64" },
+    ],
   },
   // Never actually connects to anything - one stand-in coordinator type
   // (HEADLESS_COORDINATOR) so callers can exercise a start without a real
@@ -84,12 +90,8 @@ const Headless: GameLauncherPlugin<HeadlessGameConfig> = {
       defaultArgs: {},
     },
   },
-  supportedPlatforms: [
-    { platform: "win32", arch: "x64" },
-    { platform: "linux", arch: "x64" },
-    { platform: "darwin", arch: "x64" },
-    { platform: "darwin", arch: "arm64" },
-  ],
+  // A fixture with no real process runs anywhere.
+  canSupport: async () => ({ supported: true }),
   // No real piece definitions to match a roster against - this plugin never
   // reads rosterConfig.rosters at all.
   engineSha: "headless-no-piece-definitions",

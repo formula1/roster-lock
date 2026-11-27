@@ -7,6 +7,7 @@ import {
 import { randomUUID } from "node:crypto";
 import {
   AnyGameLauncherPlugin, ConnectionConfig, ConnectionSetup, CoordinatorType, StartGameArgs, GameProcessHandle, PlatformTarget,
+  SupportCheck,
   RosterLockV1Config, PiecePreview,
 } from "@roster-lock/types";
 import { getPluginModuleByName, getPluginFullOfType } from "./plugin-management";
@@ -20,7 +21,9 @@ export type AvailableGameLauncher = {
   version: string,
   publicInfo: AnyGameLauncherPlugin["publicInfo"],
   supportedConnectionModes: AnyGameLauncherPlugin["supportedConnectionModes"],
-  supportedPlatforms: AnyGameLauncherPlugin["supportedPlatforms"],
+  // Whether it runs on this machine (match-agent's own host) - canSupport's
+  // answer. The machines it runs on at all are publicInfo.supportedPlatforms.
+  support: SupportCheck,
   engineSha: AnyGameLauncherPlugin["engineSha"],
   // Room-shared - this is the half that gets submitted to a Room Match Maker's
   // games registry.
@@ -106,6 +109,9 @@ export interface IGameLauncher {
   getLocalSettings(pluginName: string): Promise<GameLauncherLocalSettings>,
   setLocalSettings(pluginName: string, settings: GameLauncherLocalSettings): Promise<void>,
   getLocalVersion(pluginName: string, binaryLocation: string, target: PlatformTarget): Promise<GameLauncherVersion>,
+  // Whether the plugin's game can run on `target` - before anything's
+  // installed. A plugin whose check throws counts as "no", with the error.
+  canSupport(pluginName: string, target: PlatformTarget): Promise<SupportCheck>,
   getSupportedVersion(pluginName: string, binaryLocation: string): Promise<GameLauncherVersion>,
   // Throws if the named plugin doesn't declare a getBinary - callers
   // should check listAvailable/the plugin module rather than rely on
@@ -167,16 +173,16 @@ export class GameLauncher implements IGameLauncher {
 
   async listAvailable(): Promise<Array<AvailableGameLauncher>> {
     const plugins = await getPluginFullOfType(this.pluginManager.pluginDir, "game-launcher");
-    return plugins.map(({ entry, module })=>({
+    return Promise.all(plugins.map(async ({ entry, module })=>({
       pluginName: entry.package,
       version: entry.version,
       publicInfo: module.publicInfo,
       supportedConnectionModes: module.supportedConnectionModes,
-      supportedPlatforms: module.supportedPlatforms,
+      support: await hostSupport(module),
       engineSha: module.engineSha,
       gameConfigSchema: module.gameConfigSchema,
       localConfigSchema: module.localConfigSchema,
-    }));
+    })));
   }
 
   async getLocalSettings(pluginName: string): Promise<GameLauncherLocalSettings> {
@@ -193,6 +199,10 @@ export class GameLauncher implements IGameLauncher {
     const filePath = this.configFilePath(pluginName);
     await mkdir(pathDirname(filePath), { recursive: true });
     await writeFile(filePath, JSON.stringify(settings, null, 2) + "\n");
+  }
+
+  async canSupport(pluginName: string, target: PlatformTarget): Promise<SupportCheck> {
+    return checkSupport(await this.moduleFor(pluginName), target);
   }
 
   async getLocalVersion(pluginName: string, binaryLocation: string, target: PlatformTarget){
@@ -426,4 +436,16 @@ export class GameLauncher implements IGameLauncher {
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function checkSupport(module: AnyGameLauncherPlugin, target: PlatformTarget): Promise<SupportCheck> {
+  try {
+    return await module.canSupport(target);
+  } catch(e){
+    return { supported: false, reason: `Couldn't check whether this machine is supported: ${(e as Error).message}` };
+  }
+}
+
+function hostSupport(module: AnyGameLauncherPlugin): Promise<SupportCheck> {
+  return checkSupport(module, { platform: process.platform, arch: process.arch } as PlatformTarget);
 }

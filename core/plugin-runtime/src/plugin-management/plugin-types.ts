@@ -77,6 +77,10 @@ export const PLUGIN_TYPE_VALIDATORS: Record<PluginType, (p: Record<string, unkno
     const publicInfo = p.publicInfo as Record<string, unknown>;
     if(typeof publicInfo.title !== "string") throw new Error("\"publicInfo.title\" should be a string");
     if(typeof publicInfo.description !== "string") throw new Error("\"publicInfo.description\" should be a string");
+    if(!Array.isArray(publicInfo.supportedPlatforms)){
+      throw new Error("\"publicInfo.supportedPlatforms\" should be an array of { platform, arch }");
+    }
+    if(typeof p.canSupport !== "function") throw new Error("\"canSupport\" should be a function");
     const modes = p.supportedConnectionModes;
     if(typeof modes !== "object" || modes === null || Array.isArray(modes)){
       throw new Error("\"supportedConnectionModes\" should be a record of coordinator type to connection mode");

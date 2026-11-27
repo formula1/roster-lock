@@ -25,6 +25,8 @@ export const addGameBodySchema = z.object({
   publicInfo: z.object({
     title: z.string().min(1),
     description: z.string(),
+    // The machines the game runs on, as its admin's match-agent reported.
+    supportedPlatforms: z.array(z.object({ platform: z.string(), arch: z.string() }).strict()),
   }).strict(),
 }).strict();
 export type AddGameBody = z.infer<typeof addGameBodySchema>;

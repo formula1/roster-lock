@@ -20,6 +20,18 @@ export const getGameLauncherVersion: HTTPRequestHandler = async function(
   res.end(JSON.stringify({ local, supported }));
 }
 
+// Can this plugin's game run on the target machine (this host, unless
+// ?platform=&arch= say otherwise)? Needs no install - the answer a player
+// sees before downloading anything.
+export const getGameLauncherSupport: HTTPRequestHandler = async function(
+  this: V1Env, { res }, routeInfo
+){
+  const pluginName = requirePluginName(routeInfo);
+  const result = await this.pluginRuntime.gameLauncher.canSupport(pluginName, resolveTarget(routeInfo));
+  res.writeHead(200, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(result));
+}
+
 export const validateGameLauncherBinaryLocation: HTTPRequestHandler = async function(
   this: V1Env, { res }, routeInfo
 ){

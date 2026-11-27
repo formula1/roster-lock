@@ -34,9 +34,14 @@ const fs = require("fs");
 const path = require("path");
 module.exports.default = {
   name: "fake-launcher",
-  publicInfo: { title: "Fake Launcher", description: "For GameLauncher's own binary-tracking tests" },
-  supportedConnectionModes: ["internal"],
-  supportedPlatforms: [{ platform: "linux", arch: "x64" }],
+  publicInfo: {
+    title: "Fake Launcher", description: "For GameLauncher's own binary-tracking tests",
+    supportedPlatforms: [{ platform: "linux", arch: "x64" }],
+  },
+  supportedConnectionModes: { fake: { title: "Fake", description: "", userArgs: {}, defaultArgs: {} } },
+  async canSupport(target) {
+    return target.platform === "linux" ? { supported: true } : { supported: false, reason: "linux only" };
+  },
   engineSha: "test-sha",
   gameConfigSchema: {},
   localConfigSchema: {},
@@ -139,6 +144,13 @@ describe("GameLauncher binary management (getBinary/listBinaries/removeBinary)",
   // recording binary usage) off the same absolute path listBinaries
   // reports, rather than whatever raw (possibly relative) form happens to
   // be stored - see start.ts's startGameLauncher for why this matters.
+  it("canSupport passes the plugin's answer through, reason and all", async () => {
+    const { gameLauncher } = await setup();
+    expect(await gameLauncher.canSupport("fake-launcher", { platform: "linux", arch: "x64" })).toEqual({ supported: true });
+    expect(await gameLauncher.canSupport("fake-launcher", { platform: "win32", arch: "x64" }))
+      .toEqual({ supported: false, reason: "linux only" });
+  });
+
   it("resolveBinaryLocation joins a relative path against pluginDir, and passes an absolute one through unchanged", async () => {
     const { pluginDir, gameLauncher } = await setup();
     expect(gameLauncher.resolveBinaryLocation(join("data", "fake-launcher", "binaries", "v1")))

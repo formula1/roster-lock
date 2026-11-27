@@ -179,11 +179,22 @@ export type StartGameArgs<T> = {
   gameEnded: (result: GameEndedResult) => void,
 };
 
+// Whether a game launcher can run on a particular machine - see
+// GameLauncherPlugin.canSupport. `reason` is for the player ("Ikemen GO
+// v1.0.0 has no Intel Mac build").
+export type SupportCheck =
+  | { supported: true }
+  | { supported: false, reason: string };
+
 export type GameLauncherPlugin<T> = {
   name: string,
   publicInfo: {
     title: string,
     description: string,
+    // The machines this game runs on, for a player to see before installing
+    // anything ("Windows x64, Linux x64, macOS Apple Silicon"). Display only:
+    // whether it runs on *this* machine is canSupport's answer.
+    supportedPlatforms: Array<PlatformTarget>,
   },
   // The coordinators this plugin's startGame can connect players through, by
   // CoordinatorType - usually imported from the coordinator's own package
@@ -206,12 +217,12 @@ export type GameLauncherPlugin<T> = {
   // preferred direct-tcp port). Excludes binaryLocation, which every Game
   // Runner has by definition - see the functions below. Set even when empty.
   localConfigSchema: AnySchema,
-  // Every platform/arch this plugin knows how to run on at all, independent
-  // of whether any particular binaryLocation currently has a binary for one
-  // of them - see docs/v2/binary-location.md. Lets a browsing/install UI
-  // warn "not supported on macOS" before the user has configured a
-  // binaryLocation to check against.
-  supportedPlatforms: Array<PlatformTarget>,
+  // Can this game run on `target` (usually the player's own machine)? Asked
+  // before anything is installed - no binaryLocation - so a player knows
+  // ahead of time, and a matchmaker can tell them before they join a room.
+  // May look further than the platform/arch (an OS version, the upstream
+  // release actually having a build for it); a "no" carries the reason.
+  canSupport: (target: PlatformTarget) => Promise<SupportCheck>,
 
   // binaryLocation is resolved locally (e.g. from match-agent's own config)
   // and is what "disabled until configured" is about - every function below
@@ -252,7 +263,7 @@ export type GameLauncherPlugin<T> = {
   // platform/arch is covered by whatever it returns, but a plugin may
   // include other platforms' binaries in the same returned folder too as a
   // side effect (e.g. one upstream artifact that already bundles every
-  // platform) - callers never loop over supportedPlatforms to force full
+  // platform) - callers never loop over publicInfo.supportedPlatforms to force full
   // coverage themselves. Likewise a plugin whose engine needs more than
   // just the one executable (e.g. a sibling asset pack) fetches/extracts
   // everything it needs into that same returned folder in one call,

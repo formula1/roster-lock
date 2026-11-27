@@ -21,10 +21,13 @@ export type ConnectionModeInfo = { title: string, description: string, userArgs:
 export type AvailableGameLauncher = {
   pluginName: string,
   version: string,
-  publicInfo: { title: string, description: string },
+  // supportedPlatforms: the machines the game runs on, for display.
+  publicInfo: { title: string, description: string, supportedPlatforms: Array<PlatformTarget> },
   // By coordinator type: each mode's per-machine settings form (userArgs).
   supportedConnectionModes: Record<string, ConnectionModeInfo>,
-  supportedPlatforms: Array<PlatformTarget>,
+  // Whether it runs on this computer (the plugin's canSupport, checked by
+  // match-agent), with the reason when it doesn't.
+  support: { supported: true } | { supported: false, reason: string },
   engineSha: string,
   gameConfigSchema: unknown,
   localConfigSchema: unknown,

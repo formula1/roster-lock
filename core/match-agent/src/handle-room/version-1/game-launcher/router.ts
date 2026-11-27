@@ -3,7 +3,8 @@ import { V1Env } from "../globals/types";
 import { listAvailableGameLaunchers, installGameLauncherPlugin } from "./listing";
 import { getGameLauncherSettings, setGameLauncherSettings, pickGameLauncherBinaryLocation } from "./settings";
 import {
-  getGameLauncherVersion, validateGameLauncherBinaryLocation, validateGameLauncherGameConfig, updateGameLauncherBinary,
+  getGameLauncherVersion, getGameLauncherSupport, validateGameLauncherBinaryLocation, validateGameLauncherGameConfig,
+  updateGameLauncherBinary,
 } from "./version";
 import { getGameLauncherPreview } from "./preview";
 import { startGameLauncher } from "./start";
@@ -28,6 +29,7 @@ export function createGameLauncherRouter(env: V1Env): HTTPRouter {
   router.put("/:pluginName/settings", setGameLauncherSettings.bind(env));
   router.post("/:pluginName/pick-binary-location", pickGameLauncherBinaryLocation.bind(env));
   router.get("/:pluginName/version", getGameLauncherVersion.bind(env));
+  router.get("/:pluginName/support", getGameLauncherSupport.bind(env));
   router.get("/:pluginName/validate", validateGameLauncherBinaryLocation.bind(env));
   router.post("/:pluginName/validate-game-config", validateGameLauncherGameConfig.bind(env));
   router.post("/:pluginName/update", updateGameLauncherBinary.bind(env));
