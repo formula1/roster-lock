@@ -17,6 +17,9 @@ export const getGameLauncherSettings: HTTPRequestHandler = async function(
 const localSettingsBodySchema: ZodType<GameLauncherLocalSettings> = z.object({
   binaryLocation: z.string().optional(),
   localConfig: z.unknown().optional(),
+  // userArgs per connection mode (CoordinatorType) - checked against the
+  // mode's schema when a game starts.
+  connectionArgs: z.record(z.string(), z.unknown()).optional(),
 }).strict();
 
 export const setGameLauncherSettings: HTTPRequestHandler = async function(

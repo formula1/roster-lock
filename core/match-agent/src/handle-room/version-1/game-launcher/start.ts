@@ -6,14 +6,22 @@ import { V1Env, TrustedResult } from "../globals/types";
 import { castLockConfig } from "../piece-sort";
 import { requirePluginName, requireBinaryLocation, resolveTarget } from "./shared";
 import { isConnectionFailedError } from "@roster-lock/direct-ip-coordinator";
+import { isConnectionSetupError } from "@roster-lock/plugin-runtime";
 
-// Connecting the players failed (see @roster-lock/direct-ip-coordinator's
-// ConnectionFailedError) - surfaced with its own code and stage so a client
-// can tell "the players' networks couldn't connect" from any other failure.
+// Two failures surfaced with their own codes:
+// - the connection setup doesn't fit this plugin (a coordinator it doesn't
+//   support) or this machine's settings for it are invalid - 400;
+// - connecting the players failed (a plugin connecting through
+//   @roster-lock/direct-ip-coordinator throws its ConnectionFailedError) -
+//   with the stage, so a client can tell "the players' networks couldn't
+//   connect" from any other failure.
 async function startOrExplain<T>(start: ()=>Promise<T>): Promise<T> {
   try {
     return await start();
   } catch(e){
+    if(isConnectionSetupError(e)){
+      throw new HTTPError(400, e.message, { code: "invalid_connection" });
+    }
     if(isConnectionFailedError(e)){
       throw new HTTPError(502, e.message, { code: "connection_failed", stage: e.stage });
     }
@@ -21,27 +29,14 @@ async function startOrExplain<T>(start: ()=>Promise<T>): Promise<T> {
   }
 }
 
-const coordinatorAddressSchema = z.object({ host: z.string(), port: z.number() }).strict();
-
-// This is what a caller sends match-agent, not what the plugin ends up
-// with - direct-tcp still carries a coordinator address here.
-// GameLauncher.startGame (plugin-runtime) resolves it into a ConnectionConfig
-// before ever invoking a plugin, so a plugin never has to know a coordinator
-// exists at all.
-const connectionSetupSchema: ZodType<ConnectionSetup> = z.union([
-  z.object({
-    type: z.literal("direct-tcp"), party: z.literal("host"), port: z.number(), coordinator: coordinatorAddressSchema,
-  }).strict(),
-  z.object({
-    type: z.literal("direct-tcp"), party: z.literal("client"), port: z.number(), coordinator: coordinatorAddressSchema,
-  }).strict(),
-  z.object({
-    type: z.literal("direct-tcp"), party: z.literal("negotiate"), port: z.number(),
-    coordinatorUrl: z.string(), preferHost: z.boolean(),
-  }).strict(),
-  z.object({ type: z.literal("room"), version: z.string(), url: z.string() }).strict(),
-  z.object({ type: z.literal("internal") }).strict(),
-]);
+// What a caller (the matchmaker, through the browser) names: which
+// coordinator, and where. This machine's own settings for it (userArgs) are
+// added by GameLauncher.startGame (plugin-runtime) from its stored settings -
+// a caller never supplies them.
+const connectionSetupSchema: ZodType<ConnectionSetup> = z.object({
+  type: z.string().min(1),
+  url: z.url(),
+}).strict();
 
 // Everything StartGameArgs needs except currentMachine.privateKeyFile (a
 // match-agent-managed temp file, not something a caller ever supplies) and

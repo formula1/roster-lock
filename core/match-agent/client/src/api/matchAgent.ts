@@ -11,14 +11,19 @@ import { MessageBridge } from "@roster-lock/utils";
 export type GameLauncherLocalSettings = {
   binaryLocation?: string,
   localConfig?: unknown,
+  // This machine's userArgs per connection mode (coordinator type).
+  connectionArgs?: Record<string, unknown>,
 };
+
+// core/types' ConnectionModeOption, as JSON.
+export type ConnectionModeInfo = { title: string, description: string, userArgs: unknown, defaultArgs: unknown };
 
 export type AvailableGameLauncher = {
   pluginName: string,
   version: string,
   publicInfo: { title: string, description: string },
-  supportedConnectionModes: Array<string>,
-  supportedRoomVersions?: Array<string>,
+  // By coordinator type: each mode's per-machine settings form (userArgs).
+  supportedConnectionModes: Record<string, ConnectionModeInfo>,
   supportedPlatforms: Array<PlatformTarget>,
   engineSha: string,
   gameConfigSchema: unknown,

@@ -49,7 +49,7 @@ describe("game-launcher gameEnded -> piece-selection-sort handleGameComplete", (
       method: "POST",
       headers: { ...auth(server), "Content-Type": "application/json" },
       body: JSON.stringify({
-        connectionConfig: { type: "internal" },
+        connectionConfig: { type: "headless", url: "http://coordinator.test" },
         currentMachine: { machineId: "m1", publicKey: "pk-a", privateKey: "sk" },
         allMachines: [],
         selectionResult: {},

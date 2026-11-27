@@ -156,7 +156,6 @@ export function useHostBridge(args: {
         gameLauncherPlugin: payload.gameLauncherPlugin,
         gameConfig: pendingGameConfigRef.current,
         playerSelections: pendingSelectionRef.current as MatchSession["playerSelections"],
-        isHost: payload.isHost,
         coordinator: payload.coordinator,
         ...(payload.machine ? { machine: payload.machine } : {}),
       });

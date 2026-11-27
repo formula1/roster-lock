@@ -1,6 +1,5 @@
 import { ReactNode, useEffect, useState } from "react";
 import { canPlayOnline, useNetwork } from "../context/NetworkContext";
-import { DIRECT_TCP_PORT } from "../constants";
 
 // Runs the network check (see NetworkContext) and only renders its children
 // - the matchmaker - once this machine is known to be connectable: it can
@@ -62,13 +61,14 @@ export function NetworkGate({ children }: { children: ReactNode }) {
 }
 
 function PortForwardingHelp() {
+  const { hostPort } = useNetwork();
   return (
     <div>
-      <p>To let other players connect, forward TCP port {DIRECT_TCP_PORT} to this computer:</p>
+      <p>To let other players connect, forward TCP port {hostPort} to this computer (your hosting port - change it in a game launcher's settings):</p>
       <ol>
         <li>Find this computer's local IP address (your system's network settings).</li>
         <li>Open your router's admin page (often 192.168.0.1 or 192.168.1.1).</li>
-        <li>Add a port forwarding rule: TCP, port {DIRECT_TCP_PORT}, to that local IP.</li>
+        <li>Add a port forwarding rule: TCP, port {hostPort}, to that local IP.</li>
         <li>Allow the match agent through this computer's firewall, then check again.</li>
       </ol>
     </div>

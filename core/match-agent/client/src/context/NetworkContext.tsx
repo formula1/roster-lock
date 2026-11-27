@@ -2,7 +2,8 @@ import { createContext, ReactNode, useCallback, useContext, useState } from "rea
 import { NetworkReport } from "@roster-lock/types";
 import { useMatchAgent } from "./MatchAgentContext";
 import { checkNetwork } from "../api/matchAgent";
-import { DEFAULT_NETWORK_CHECK_URL, DIRECT_TCP_PORT } from "../constants";
+import { DEFAULT_HOST_PORT, DEFAULT_NETWORK_CHECK_URL } from "../constants";
+import { directIpHostPort } from "../utils/hostPort";
 
 const URL_STORAGE_KEY = "match-agent-client:network-check-url";
 
@@ -25,6 +26,9 @@ export type NetworkCheckState =
 
 type NetworkContextValue = {
   check: NetworkCheckState,
+  // The hosting port the check probes (utils/hostPort.ts) - the one to
+  // forward.
+  hostPort: number,
   checkUrl: string,
   setCheckUrl: (url: string) => void,
   runCheck: () => Promise<void>,
@@ -48,6 +52,7 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
   const { settings } = useMatchAgent();
   const [check, setCheck] = useState<NetworkCheckState>({ status: "idle" });
   const [checkUrl, setCheckUrlState] = useState(loadUrl);
+  const [hostPort, setHostPort] = useState(DEFAULT_HOST_PORT);
 
   const setCheckUrl = useCallback((url: string) => {
     setCheckUrlState(url);
@@ -63,11 +68,13 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
     }
     setCheck({ status: "checking" });
     try {
-      const raw = await checkNetwork(settings.url, settings.authCode, checkUrl, DIRECT_TCP_PORT);
+      const port = await directIpHostPort(settings.url, settings.authCode);
+      setHostPort(port);
+      const raw = await checkNetwork(settings.url, settings.authCode, checkUrl, port);
       if (raw.tcpReachable === null && !raw.udpReachable) {
         throw new Error(
           raw.portBusy
-            ? `Something else on this computer is using port ${DIRECT_TCP_PORT} - close it and check again.`
+            ? `Something else on this computer is using port ${port} - close it and check again.`
             : `Couldn't reach the network check service at ${checkUrl}.`
         );
       }
@@ -91,7 +98,7 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
   }, [settings.url, settings.authCode, checkUrl]);
 
   return (
-    <NetworkContext.Provider value={{ check, checkUrl, setCheckUrl, runCheck, skipCheck }}>
+    <NetworkContext.Provider value={{ check, hostPort, checkUrl, setCheckUrl, runCheck, skipCheck }}>
       {children}
     </NetworkContext.Provider>
   );

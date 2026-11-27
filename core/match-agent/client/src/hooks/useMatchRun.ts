@@ -2,12 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { syncDownloadOverWebSocket, getMachines, UserKeyPair } from "@roster-lock/ts-client";
 import {
   ROSTERLOCK_DOWNLOAD_STATE, RosterLockDownloadUpdate, RosterLockV1Config, RosterLockV1SyncDLRequestUserToClient,
-  UserSelection, MatchStatusEvent, GameEndedResult,
+  UserSelection, MatchStatusEvent, GameEndedResult, ConnectionSetup,
 } from "@roster-lock/types";
 import { useIdentity } from "../context/IdentityContext";
 import { useMatchAgent } from "../context/MatchAgentContext";
 import { startGameLauncher, subscribeToGameProcesses } from "../api/matchAgent";
-import { DIRECT_TCP_PORT } from "../constants";
 
 // What a match needs to run the sync-dl protocol and start the game, handed
 // off by bridge/hostBridge.ts's initiateRelay handler once the matchmaker
@@ -18,15 +17,10 @@ export type MatchSession = {
   gameLauncherPlugin: string,
   gameConfig: unknown,
   playerSelections: Record<number, UserSelection>,
-  // Which side of a direct-tcp connection this machine is.
-  isHost: boolean,
-  // A direct-tcp game launcher's rendezvous coordinator address, resolved by
-  // the matchmaker the same way it resolves `relay` (see
-  // core/types's InitiateRelayEvent and
-  // docs/v2/ikemen-go/game-coordinator.md) - null for game launchers that
-  // don't use one.
-  // { url } is a negotiating coordinator - isHost is then a preference.
-  coordinator: { host: string, port: number } | { url: string } | null,
+  // The coordinator connecting the players (core/types' InitiateRelayEvent):
+  // which kind and where. It - not the matchmaker - decides who hosts; this
+  // machine's own settings for it come from match-agent.
+  coordinator: ConnectionSetup,
   // A per-match relay identity the matchmaker minted (InitiateRelayEvent
   // ["machine"]); absent means this machine's own identity.
   machine?: { machineId: string, keys: UserKeyPair },
@@ -186,19 +180,8 @@ export function useMatchRun(
         }));
         update((prev) => ({ ...prev, machines, overall: 100 }));
 
-        if (!session.coordinator) {
-          throw new Error(`No rendezvous coordinator available for "${session.gameLauncherPlugin}" - the matchmaker didn't provide one`);
-        }
         setPhase("starting");
-        const coordinator = session.coordinator;
-        const connectionConfig = "url" in coordinator
-          ? {
-            type: "direct-tcp" as const, party: "negotiate" as const, port: DIRECT_TCP_PORT,
-            coordinatorUrl: coordinator.url, preferHost: session.isHost,
-          }
-          : session.isHost
-            ? { type: "direct-tcp" as const, party: "host" as const, port: DIRECT_TCP_PORT, coordinator }
-            : { type: "direct-tcp" as const, party: "client" as const, port: DIRECT_TCP_PORT, coordinator };
+        const connectionConfig = { type: session.coordinator.type, url: session.coordinator.url };
 
         await startGameLauncher(agentUrl, authCode, session.gameLauncherPlugin, {
           connectionConfig,
