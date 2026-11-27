@@ -19,13 +19,13 @@ const IkemenGo: GameLauncherPlugin<IkemenGameConfig> = {
   // coordinator (see startGame). Its settings (hosting port, hosting
   // preference) are each player's own.
   supportedConnectionModes: { [DIRECT_IP_COORDINATOR]: directIpConnectionMode },
-  // Ikemen GO publishes 64-bit builds for Windows, Linux and macOS (both
-  // Intel and Apple Silicon) - see docs/v2/binary-location.md. No 32-bit
-  // entries: the Go toolchain build it ships from doesn't produce them.
+  // What Ikemen GO's current release (v1.0.0) ships 64-bit builds for -
+  // see docs/v2/binary-location.md. macOS is Apple Silicon only: its .app
+  // holds a thin arm64 binary and nothing for Intel. No 32-bit entries: the
+  // Go toolchain build it ships from doesn't produce them.
   supportedPlatforms: [
     { platform: "win32", arch: "x64" },
     { platform: "linux", arch: "x64" },
-    { platform: "darwin", arch: "x64" },
     { platform: "darwin", arch: "arm64" },
   ],
   engineSha: IKEMEN_ENGINE_SHA,

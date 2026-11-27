@@ -1,6 +1,6 @@
 import { GameLauncherPlugin } from "@roster-lock/types";
 import { spawn } from "node:child_process";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { openSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { buildIkemenArgs, IkemenGameConfig, IkemenNetplay } from "./buildArgs";
@@ -29,7 +29,7 @@ export const startGame: GameLauncherPlugin<IkemenGameConfig>["startGame"] = asyn
     : { party: "client", hostIp: connection.hostIp, port: connection.port };
   const closeConnection = () => { connection.close().catch(() => {}); };
   try {
-    return spawnIkemen(resolvedPath, netplay, args, officialTeamMode, closeConnection);
+    return spawnIkemen(binaryLocation, resolvedPath, netplay, args, officialTeamMode, closeConnection);
   } catch(e){
     closeConnection();
     throw e;
@@ -37,17 +37,18 @@ export const startGame: GameLauncherPlugin<IkemenGameConfig>["startGame"] = asyn
 }
 
 function spawnIkemen(
-  resolvedPath: string, netplay: IkemenNetplay, args: Parameters<typeof startGame>[3],
+  installRoot: string, resolvedPath: string, netplay: IkemenNetplay, args: Parameters<typeof startGame>[3],
   officialTeamMode: Awaited<ReturnType<typeof resolveOfficialTeamMode>>, closeConnection: () => void,
 ){
   // Ikemen resolves data/, external/ and save/ relative to the working
-  // directory, not to its own executable - on Linux it only chdirs for
-  // Android and macOS app bundles (src/main.go, src/system.go). Without this
-  // it dies on "external/script/main.lua: no such file or directory" wherever
-  // match-agent happened to be started from.
-  const cwd = dirname(resolvedPath);
-  // A fresh OS temp dir per spawn, not cwd - binaryLocation (and so cwd,
-  // which is just its dirname) is an ordinary match-agent-wide setting with
+  // directory, not to its own executable, so it runs from the install root
+  // (binaryLocation) - which on macOS is not the executable's folder (it's
+  // inside the .app; Ikemen's own bundle_run.sh cds to the .app's parent the
+  // same way). Without this it dies on "external/script/main.lua: no such
+  // file or directory" wherever match-agent happened to be started from.
+  const cwd = installRoot;
+  // A fresh OS temp dir per spawn, not cwd - binaryLocation (and so cwd)
+  // is an ordinary match-agent-wide setting with
   // no guarantee of being unique per process (only examples/mugen/integration's
   // test harness happens to give each simulated player its own install copy).
   // Two real matches sharing one install would otherwise clobber each other's

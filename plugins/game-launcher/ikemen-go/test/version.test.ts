@@ -172,6 +172,17 @@ describe("findInjectedVersions", () => {
     expect(findInjectedVersions(V098_BUILDINFO)).toEqual([]);
   });
 
+  it("finds v1.0.0's literal, which follows a float constant rather than a NUL", () => {
+    // The bytes before v1.0.0's slot in all three platforms' builds: the end
+    // of a float32 constant, then the version and its NUL padding.
+    expect(findInjectedVersions("\xfd\xff\xff\xff\x00\x00\x80\xbf\xdb\x0fI?v1.0.0" + nul(8))).toEqual(["v1.0.0"]);
+  });
+
+  it("doesn't mistake a version-shaped module path for the build's version", () => {
+    const moduleInfo = "github.com/go-gl/mathgl\tv1.0.0" + nul(1) + "github.com/go-gl/mathgl@v1.0.0/mgl32/vector.go" + nul(1);
+    expect(findInjectedVersions(moduleInfo)).toEqual([]);
+  });
+
   it("returns every candidate rather than choosing between them", () => {
     expect(findInjectedVersions(nul(1) + "v1.0.0" + nul(3) + "2.3.4" + nul(1))).toEqual(["v1.0.0", "2.3.4"]);
   });
