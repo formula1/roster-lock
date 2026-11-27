@@ -5,7 +5,22 @@ import { RoomMachine } from "../../relay";
 import { PlayerId, Sha256 } from "../../shared";
 import type { AnySchema, JSONSchemaType } from "ajv";
 
-export type ConnectionMode = "direct-tcp" | "room" | "internal";
+// Which coordinator connects the players' machines - e.g. "direct-ip"
+// (@roster-lock/direct-ip-coordinator). A string, not a closed union: new
+// coordinators live in plugins/game-launcher/shared, and a game launcher
+// lists the ones it supports (GameLauncherPlugin.supportedConnectionModes).
+export type CoordinatorType = string;
+
+// One coordinator a game launcher can connect through. userArgs are this
+// machine's own settings for it (a port, a hosting preference, ...), set by
+// the player through a form rendered from the schema (@rjsf/core) and
+// stored by match-agent - never chosen by a matchmaker.
+export type ConnectionModeOption<T = any> = {
+  title: string,
+  description: string,
+  userArgs: AnySchema,
+  defaultArgs: T,
+};
 
 // Mirrors NodeJS.Platform/NodeJS.Architecture (node_modules/@types/node's
 // process.d.ts) rather than importing them - this package deliberately
@@ -29,51 +44,23 @@ export type PlatformTarget = {
   arch: ArchName,
 };
 
-// The two variants shared as-is between ConnectionSetup and ConnectionConfig
-// below - neither needs anything resolved before a plugin can use it.
-type RoomOrInternalConnection = (
-  // The room's actual connection work happens entirely on the game side -
-  // `version` just tells it which of its own supported approaches to use
-  // (see GameLauncherPlugin.supportedRoomVersions), `url` is where it does
-  // that work. No separate protocol field: whatever `version` names already
-  // implies its protocol.
-  | { type: "room", version: string, url: string }
-  // The game has its own online connection story - roster-lock hands it a
-  // selection and gets out of the way.
-  | { type: "internal" }
-);
+// What a matchmaker hands match-agent's start-game route: which coordinator
+// the match uses and where it is. The coordinator - not the matchmaker -
+// decides who hosts and how everyone connects. A matchmaker may pick
+// different coordinators for different kinds of match (say, peer-to-peer
+// for casual play, a relay for ranked).
+export type ConnectionSetup = {
+  type: CoordinatorType,
+  url: string,
+};
 
-// What a matchmaker/caller hands to match-agent's start-game route - a
-// direct-tcp room's host address isn't knowable upfront by whoever builds
-// this (it may be behind NAT, or simply not yet bound its listen socket), so
-// both variants instead carry the address of a small rendezvous coordinator
-// (see plugins/game-launcher/shared/direct-ip-coordinator and
-// docs/v2/ikemen-go/game-coordinator.md) rather than a resolved address.
-// match-agent's GameLauncher.startGame is what turns this into a
-// ConnectionConfig below before a plugin ever sees it - no plugin talks to a
-// coordinator itself.
-export type ConnectionSetup = (
-  | { type: "direct-tcp", party: "host", port: number, coordinator: { host: string, port: number } }
-  | { type: "direct-tcp", party: "client", port: number, coordinator: { host: string, port: number } }
-  // Neither side is told up front whether it hosts: both register with a
-  // negotiating coordinator (the website's direct-ip-game-coordinator), which
-  // picks localhost / LAN / whichever player is reachable from the internet.
-  // preferHost is the matchmaker's choice, tried first.
-  | { type: "direct-tcp", party: "negotiate", port: number, coordinatorUrl: string, preferHost: boolean }
-  | RoomOrInternalConnection
-);
-
-// What a GameLauncherPlugin's startGame actually receives - direct-tcp is
-// already resolved by this point (see ConnectionSetup above), so a plugin
-// only ever deals with an address to dial, never a coordinator of its own.
-export type ConnectionConfig = (
-  | { type: "direct-tcp", party: "host", port: number }
-  // hostIp is what a coordinator (or whatever else resolved this) reported
-  // - the same value startGame would otherwise have had to go discover
-  // itself.
-  | { type: "direct-tcp", party: "client", port: number, hostIp: string }
-  | RoomOrInternalConnection
-);
+// What GameLauncherPlugin.startGame receives: the setup plus this machine's
+// own userArgs for that coordinator (its stored settings over the mode's
+// defaultArgs, checked against userArgs' schema). The plugin connects
+// through the coordinator itself.
+export type ConnectionConfig = ConnectionSetup & {
+  userArgs: unknown,
+};
 
 export type GameProcessHandle = {
   // Fires when the process this plugin is directly watching exits - not
@@ -198,14 +185,11 @@ export type GameLauncherPlugin<T> = {
     title: string,
     description: string,
   },
-  // Which ConnectionConfig["type"] values this plugin actually knows how to
-  // consume in startGame - not just "would make sense for", since a mode
-  // like "room" typically depends on unbuilt bridge infrastructure. Only
-  // declare a mode once startGame genuinely handles it.
-  supportedConnectionModes: Array<ConnectionMode>,
-  // Which ConnectionConfig["room"]["version"] values this plugin supports.
-  // Only meaningful if "room" is in supportedConnectionModes.
-  supportedRoomVersions?: Array<string>,
+  // The coordinators this plugin's startGame can connect players through, by
+  // CoordinatorType - usually imported from the coordinator's own package
+  // (plugins/game-launcher/shared). Only list one startGame genuinely
+  // handles: a matchmaker refuses a match whose coordinator isn't here.
+  supportedConnectionModes: Record<CoordinatorType, ConnectionModeOption>,
   // Identifies which RosterLockEngineConfig["pieceDefinitions"] shape this
   // plugin was built against - a hash of that shape alone (not engine.name,
   // engine.version, or engine.officialSelections, which are roster-author

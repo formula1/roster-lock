@@ -1,6 +1,6 @@
 import { RosterLockV1Config } from "../../lock";
 import { UserSelection } from "../../request";
-import { GameEndedResult } from "../game-launcher";
+import { ConnectionSetup, GameEndedResult } from "../game-launcher";
 
 // The wire protocol between a matchmaker UI (loaded in an <iframe>, e.g.
 // examples/mugen/services/titled-room/client) and its host shell (e.g.
@@ -89,17 +89,12 @@ export type InitiateRelayEvent = {
   relay: { url: string, roomId: string },
   rosterConfig: RosterLockV1Config,
   gameLauncherPlugin: string,
-  isHost: boolean,
-  // A direct-tcp game launcher's rendezvous coordinator (see
-  // plugins/game-launcher/shared/direct-ip-coordinator and
-  // docs/v2/ikemen-go/game-coordinator.md) - null for game launchers that
-  // don't use one (a matchmaker resolves this the same way it resolves
-  // `relay`, e.g. titled-room's /room/start response).
-  //
-  // { url } is a negotiating coordinator (the website's
-  // direct-ip-game-coordinator): isHost is then only a preference, and the
-  // coordinator decides who actually hosts.
-  coordinator: { host: string, port: number } | { url: string } | null,
+  // The coordinator that connects the players' machines - which kind
+  // (one of the game launcher's supportedConnectionModes) and where.
+  // Resolved by the matchmaker the same way it resolves `relay` (e.g.
+  // titled-room's /room/start response). Nobody is named host here: the
+  // coordinator decides.
+  coordinator: ConnectionSetup,
 };
 
 // ensureLatestGameLauncherBinary(pluginName) - host brings the plugin's game
