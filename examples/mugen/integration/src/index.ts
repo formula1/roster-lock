@@ -2,8 +2,6 @@ import { Command } from "commander";
 import { runIntegration } from "./run";
 import { setupServers, dockerComposeUp } from "./setupServers";
 
-const DEFAULT_BINARY_LOCATION_HINT = "~/Games/Ikemen-GO-1.0.0-rc.2/Ikemen_GO_Linux";
-
 const program = new Command();
 
 program
@@ -13,15 +11,12 @@ program
 program
   .command("run")
   .description(
-    "Full pipeline: docker compose up, match-agent, server setup (titled-room/coordinator registration with relay), " +
-    "two simulated players, and two real Ikemen GO windows"
+    "Full pipeline: docker compose up, a match-agent per player (each installing its own plugins and Ikemen GO), " +
+    "server setup, a one-round single match you play in two real Ikemen GO windows, then a check that both " +
+    "match-agents recorded the result"
   )
-  .requiredOption(
-    "--binary-location <path>",
-    `path to your local Ikemen GO executable (inside a complete install - e.g. ${DEFAULT_BINARY_LOCATION_HINT})`
-  )
-  .action(async ({ binaryLocation }: { binaryLocation: string })=>{
-    await runIntegration(binaryLocation);
+  .action(async ()=>{
+    await runIntegration();
   });
 
 program

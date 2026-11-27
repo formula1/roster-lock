@@ -3,84 +3,81 @@ import * as path from "path";
 import { ProcessGroup, runToCompletion, waitForHttpOk, cleanSpawnEnv } from "./lib/process-utils";
 import { loadEnvVars } from "./lib/env";
 import { dockerComposeUp, dockerComposeDown, setupServers } from "./setupServers";
-import { installGameLauncherPlugin, setGameLauncherSettings } from "./lib/matchAgentGameLauncher";
-import { copyIkemenInstall, setIkemenWindowSize } from "./lib/ikemenInstall";
+import { installGameLauncherPlugin, installGameLauncherBinary, setGameLauncherSettings } from "./lib/matchAgentGameLauncher";
+import { setIkemenWindowSize } from "./lib/ikemenInstall";
+import { readRecordedStats, waitForGameResult } from "./lib/matchResult";
 import * as player from "./players/player";
 import { REPO_ROOT, ENV_VARS_DIR, ROSTER_LOCK_PATH } from "./constants";
 import { RosterLockV1Config } from "@roster-lock/types";
 import { readFileSync } from "fs";
 
-const MATCH_AGENT_CONFIG = {
-  port: String(58733), // full-local's own example uses 58732 - kept distinct so both can run at once
-  authCode: "mugen-abc123",
-};
-
 const IKEMEN_PLUGIN_NAME = "@roster-lock/game-launcher-ikemen-go";
 const IKEMEN_PORT = 7500;
+const AUTH_CODE = "mugen-abc123";
+// Long enough for a person to play the match.
+const MATCH_TIMEOUT_MS = 30 * 60 * 1000;
 
-/** Full pipeline: docker compose up, match-agent, server setup, two real Ikemen GO processes, teardown. */
-export async function runIntegration(binaryLocation: string){
+// Everything a match-agent installs, from this checkout rather than npm -
+// the published versions lag behind. Its game launcher (ikemen-go) is one;
+// the rest are what the roster lock needs: TS/JSON selection scripts and
+// configs, http + tar to download pieces, and a piece-selection-sort plugin
+// whose stats show the match result was recorded.
+const REQUIRED_PLUGINS = [
+  "plugins/untrusted/script/ts", "plugins/untrusted/config/json",
+  "plugins/download/protocol/http", "plugins/download/archive/tar",
+  "plugins/game-launcher/ikemen-go",
+  "plugins/piece-selection-sort/highest-winrate-locally",
+];
+
+// One match-agent per player, like two real machines: each has its own
+// temporary root (pieces, plugins and their data, config), installs its own
+// plugins and its own Ikemen GO (the plugin's getBinary), downloads its own
+// pieces, and records its own result. full-local's example uses 58732.
+type Agent = {
+  label: "host" | "client",
+  port: number,
+  // The host likes hosting, so the coordinator picks it (both are on this one
+  // computer, so it'd connect them over localhost either way).
+  hostPreference: "Likes Hosting" | "Willing to Host",
+  url: string,
+  pluginFolder: string,
+};
+
+/**
+ * Full pipeline: docker compose up, a match-agent per player (each installing
+ * its own plugins and Ikemen GO), a one-round single match the player plays,
+ * then a check that each agent recorded the result - and teardown.
+ */
+export async function runIntegration(){
   const processes = new ProcessGroup();
   processes.registerCleanupOnSignals(dockerComposeDown);
 
   try {
     await dockerComposeUp();
+    await buildMatchAgent();
+    const agents = await Promise.all([
+      startMatchAgent(processes, "host", 58733, "Likes Hosting"),
+      startMatchAgent(processes, "client", 58734, "Willing to Host"),
+    ]);
 
-    const piecesFolder = processes.mkTempDir(path.join(os.tmpdir(), "roster-lock-mugen-pieces-"));
-    const pluginFolder = processes.mkTempDir(path.join(os.tmpdir(), "roster-lock-mugen-plugins-"));
-    const matchAgentUrl = await startMatchAgent(processes, piecesFolder, pluginFolder);
-
-    console.log("Installing required plugin runtime dependencies into match-agent...");
-    // Sequential, not Promise.all: installGameLauncherPlugin's arborist-based
-    // install writes to match-agent's shared plugin manifest/node_modules -
-    // concurrent installs race on that write and corrupt each other's
-    // package.json (arborist/npm installs were never designed to run
-    // concurrently against the same project directory).
-    const requiredPlugins = [
-      "plugins/untrusted/script/ts", "plugins/untrusted/config/json",
-      // dl-protocol/dl-archive plugins downloadToFolder needs to actually
-      // fetch+extract each piece's .tar over http:// (see
-      // core/plugin-runtime/src/download/index.ts's getURLProtocol, which
-      // throws "No protocol to handle url" without one installed).
-      "plugins/download/protocol/http", "plugins/download/archive/tar",
-      "plugins/game-launcher/ikemen-go",
-      // Lets this harness's real two-machine matches exercise the
-      // gameEnded -> handleGameComplete wiring - after a match completes,
-      // data/<plugin-name>/stats.sqlite3 under pluginFolder should show
-      // updated games/wins counts for the winner.
-      "plugins/piece-selection-sort/highest-winrate-locally",
-    ];
-    for(const pluginPath of requiredPlugins){
-      await installGameLauncherPlugin(matchAgentUrl, MATCH_AGENT_CONFIG.authCode, path.join(REPO_ROOT, pluginPath));
-    }
-
-    // See copyIkemenInstall's own docs for why every simulated player needs
-    // its own copy of the install, not just its own binaryLocation setting -
-    // binaryLocation is itself a match-agent-wide setting, and this
-    // integration test shares one match-agent between both simulated
-    // players (see MATCH_AGENT_CONFIG).
-    console.log("Copying the Ikemen install once per simulated player (isolates save/config state)...");
-    const [, hostBinaryLocation, clientBinaryLocation] = await Promise.all([
+    console.log("Each match-agent installing its plugins and Ikemen GO, while the servers are set up...");
+    const [, ...binaryLocations] = await Promise.all([
       setupServers(),
-      copyIkemenInstall(processes, "host", binaryLocation),
-      copyIkemenInstall(processes, "client", binaryLocation),
+      ...agents.map((agent) => prepareAgent(agent)),
     ]);
 
     // Opt-in, for side-by-side recording (e.g. a demo video) - see setIkemenWindowSize's own
     // docs for why this has to happen before launch, not as a post-launch resize. Half-width so
     // xdotool windowmove can then place both windows side by side without overlapping.
     if(process.env.IKEMEN_DEMO_LAYOUT){
-      await Promise.all([
-        setIkemenWindowSize(hostBinaryLocation, 960, 1040),
-        setIkemenWindowSize(clientBinaryLocation, 960, 1040),
-      ]);
+      await Promise.all(binaryLocations.map((location) => setIkemenWindowSize(location, 960, 1040)));
     }
 
-    await runPlayers(matchAgentUrl, hostBinaryLocation, clientBinaryLocation);
+    const relayRoomId = await runPlayers(agents);
 
-    console.log("\nBoth Ikemen GO windows should now be running - this script leaves them up for you to play.");
-    console.log("Press Ctrl+C to stop match-agent and tear down docker compose (the game windows will keep running).");
-    await new Promise(() => {}); // keep the process (and match-agent) alive until Ctrl+C
+    console.log("\nBoth Ikemen GO windows are up - play the round. Waiting for both match-agents to record the result...");
+    await checkResults(agents, relayRoomId);
+    await processes.cleanup(dockerComposeDown);
   } catch(err){
     console.error("Integration run failed:", err);
     await processes.cleanup(dockerComposeDown);
@@ -88,53 +85,70 @@ export async function runIntegration(binaryLocation: string){
   }
 }
 
-async function startMatchAgent(processes: ProcessGroup, piecesFolder: string, pluginFolder: string): Promise<string> {
+async function buildMatchAgent(){
   console.log("Building match-agent...");
   const buildExit = await runToCompletion(
     "build", "pnpm", ["--filter", "@roster-lock/match-agent", "run", "build"], { cwd: REPO_ROOT }
   );
   if(buildExit !== 0) throw new Error("Failed to build match-agent");
+}
 
-  const matchAgentUrl = `http://localhost:${MATCH_AGENT_CONFIG.port}`;
-  console.log(`Starting match-agent on ${matchAgentUrl}...`);
-  // Explicit --config-file rather than the default ~/roster-lock/match-agent.json - `listen`
-  // unconditionally rewrites whatever config file it resolves to on every startup, so leaving
-  // this on the shared default risks colliding with any other match-agent instance running on
-  // this machine (a second script, a real deployment) rather than staying scoped to this run.
-  const configFile = path.join(processes.mkTempDir(path.join(os.tmpdir(), "roster-lock-mugen-config-")), "match-agent.json");
+async function startMatchAgent(
+  processes: ProcessGroup, label: Agent["label"], port: number, hostPreference: Agent["hostPreference"],
+): Promise<Agent> {
+  // The agent's whole location in one temporary folder - nothing in the
+  // developer's ~/roster-lock is read or written. An explicit --config-file
+  // too: `listen` rewrites whatever config file it resolves to on startup.
+  const root = processes.mkTempDir(path.join(os.tmpdir(), `roster-lock-mugen-${label}-`));
+  const pluginFolder = path.join(root, "plugins");
+  const url = `http://localhost:${port}`;
+  console.log(`Starting the ${label}'s match-agent on ${url} (in ${root})...`);
   processes.spawnBackground(
-    "match-agent", process.execPath,
+    `match-agent:${label}`, process.execPath,
     [
       path.join(REPO_ROOT, "core/match-agent/dist/index.js"),
       "listen",
-      "--port", MATCH_AGENT_CONFIG.port,
-      "--auth-code", MATCH_AGENT_CONFIG.authCode,
-      "--piece-folder", piecesFolder,
+      "--port", String(port),
+      "--auth-code", AUTH_CODE,
+      "--piece-folder", path.join(root, "pieces"),
       "--plugin-folder", pluginFolder,
-      "--config-file", configFile,
+      "--config-file", path.join(root, "match-agent.json"),
     ],
     { env: cleanSpawnEnv() }
   );
-  await waitForHttpOk(matchAgentUrl, 15_000);
-  console.log("match-agent is up.");
-  return matchAgentUrl;
+  await waitForHttpOk(url, 15_000);
+  return { label, port, hostPreference, url, pluginFolder };
 }
 
-async function runPlayers(matchAgentUrl: string, hostBinaryLocation: string, clientBinaryLocation: string){
+// Installs the agent's plugins (sequentially: installs write to the agent's
+// one plugin manifest/node_modules and corrupt each other if they overlap),
+// then has ikemen-go download and install Ikemen GO, then sets this player's
+// hosting settings. Returns where Ikemen GO was installed.
+async function prepareAgent(agent: Agent): Promise<string> {
+  for(const pluginPath of REQUIRED_PLUGINS){
+    await installGameLauncherPlugin(agent.url, AUTH_CODE, path.join(REPO_ROOT, pluginPath));
+  }
+  const { binaryLocation } = await installGameLauncherBinary(agent.url, AUTH_CODE, IKEMEN_PLUGIN_NAME);
+  console.log(`[${agent.label}] Ikemen GO installed at ${binaryLocation}`);
+  // A whole-settings write, so binaryLocation goes along.
+  await setGameLauncherSettings(agent.url, AUTH_CODE, IKEMEN_PLUGIN_NAME, {
+    binaryLocation,
+    connectionArgs: { "direct-ip": { hostPort: IKEMEN_PORT, hostPreference: agent.hostPreference } },
+  });
+  return binaryLocation;
+}
+
+async function runPlayers([hostAgent, clientAgent]: Array<Agent>): Promise<string> {
   const env = loadEnvVars(ENV_VARS_DIR);
   const authServiceUrl = requireEnv(env, "PUBLIC_AUTH_SERVICE_URL");
   const titledRoomUrl = requireEnv(env, "PUBLIC_TITLED_ROOM_URL");
   const publicRelayServerUrl = requireEnv(env, "PUBLIC_RELAY_SERVER_URL");
 
   const rosterConfig = JSON.parse(readFileSync(ROSTER_LOCK_PATH, "utf-8")) as RosterLockV1Config;
-  // teamMode/roundTime/rounds are all schema-required (see ikemen-go's gameConfigSchema.ts) -
-  // an empty {} here used to reach titled-room's /room/create fine, but now fails outright
-  // since assertGameConfigValid actually runs the schema check server-side. A real browser
-  // client never hits this: rjsf pre-fills these from the schema's own "default"s before a
-  // room-creation submit is even possible. teamMode explicitly matches ROSTER_LOCK_PATH's own
-  // "tag" officialSelections entry - could be left as an override-free {} once teamMode alone
-  // is optional, but it isn't (see selectionValidation.test.ts's own required-fields coverage).
-  const gameConfig = { teamMode: "tag", roundTime: -1, rounds: 3 };
+  // One round of single (one character each), so a match is over quickly.
+  // All three are schema-required (ikemen-go's gameConfigSchema.ts); teamMode
+  // matches ROSTER_LOCK_PATH's own "single" officialSelections entry.
+  const gameConfig = { teamMode: "single", roundTime: -1, rounds: 1 };
 
   console.log("Registering and logging in both simulated players...");
   const runId = Date.now();
@@ -157,38 +171,55 @@ async function runPlayers(matchAgentUrl: string, hostBinaryLocation: string, cli
   const started = await player.startRoomWhenReady(titledRoomUrl, host, roomId, 2);
   console.log(`Relay room ready: ${started.relayUrl} / ${started.roomId}`);
 
-  console.log("Both players syncing selections and downloading pieces via the relay...");
+  console.log("Each player's match-agent syncing selections and downloading the pieces...");
   const relay = { url: publicRelayServerUrl, roomId: started.roomId };
   const [hostSync, clientSync] = await Promise.all([
-    player.relayAndDownload(host, relay, rosterConfig, hostSelection, MATCH_AGENT_CONFIG.authCode, matchAgentUrl),
-    player.relayAndDownload(client, relay, rosterConfig, clientSelection, MATCH_AGENT_CONFIG.authCode, matchAgentUrl),
+    player.relayAndDownload(host, relay, rosterConfig, hostSelection, AUTH_CODE, hostAgent.url),
+    player.relayAndDownload(client, relay, rosterConfig, clientSelection, AUTH_CODE, clientAgent.url),
   ]);
 
+  // Together: each start negotiates with the coordinator, which only answers
+  // once both players have registered.
   console.log("Launching Ikemen GO for both players...");
-  // Overlapping, not one after the other: each start negotiates with the
-  // coordinator, which only answers once both players have registered, so
-  // the host's start can't finish before the client's has begun.
-  // Settings are match-agent-wide (both simulated players share one
-  // match-agent), and match-agent reads them as a start request arrives,
-  // before negotiating - so set the host's (its own install copy, and
-  // "Likes Hosting" so the coordinator picks it), start the host, give
-  // match-agent a moment to read them, then switch to the client's.
-  const settingsFor = (binaryLocation: string, hostPreference: string) => ({
-    binaryLocation,
-    connectionArgs: { [started.coordinator.type]: { hostPort: IKEMEN_PORT, hostPreference } },
-  });
-  await setGameLauncherSettings(matchAgentUrl, MATCH_AGENT_CONFIG.authCode, IKEMEN_PLUGIN_NAME, settingsFor(hostBinaryLocation, "Likes Hosting"));
-  const hostLaunch = player.launchIkemen(
-    matchAgentUrl, MATCH_AGENT_CONFIG.authCode, host, "host", started.coordinator,
-    hostSync.users, hostSync.downloadResult, rosterConfig, gameConfig, started.roomId,
-  );
-  await new Promise((resolve) => setTimeout(resolve, 1_000));
-  await setGameLauncherSettings(matchAgentUrl, MATCH_AGENT_CONFIG.authCode, IKEMEN_PLUGIN_NAME, settingsFor(clientBinaryLocation, "Willing to Host"));
-  const clientLaunch = player.launchIkemen(
-    matchAgentUrl, MATCH_AGENT_CONFIG.authCode, client, "client", started.coordinator,
-    clientSync.users, clientSync.downloadResult, rosterConfig, gameConfig, started.roomId,
-  );
-  await Promise.all([hostLaunch, clientLaunch]);
+  await Promise.all([
+    player.launchIkemen(
+      hostAgent.url, AUTH_CODE, host, "host", started.coordinator,
+      hostSync.users, hostSync.downloadResult, rosterConfig, gameConfig, started.roomId,
+    ),
+    player.launchIkemen(
+      clientAgent.url, AUTH_CODE, client, "client", started.coordinator,
+      clientSync.users, clientSync.downloadResult, rosterConfig, gameConfig, started.roomId,
+    ),
+  ]);
+  return started.roomId;
+}
+
+// Recorded properly means: each agent's game reported the same result, and
+// the winner's agent added the win to its piece-selection-sort stats (both
+// counted the game when their selection was set). A draw has no winner, so
+// no win - that's reported, not failed.
+async function checkResults(agents: Array<Agent>, relayRoomId: string){
+  const games = await Promise.all(agents.map((agent) => waitForGameResult(agent.url, AUTH_CODE, relayRoomId, MATCH_TIMEOUT_MS)));
+  const results = games.map((game) => JSON.stringify(game.result));
+  for(const [i, agent] of agents.entries()) console.log(`[${agent.label}] game result: ${results[i]}`);
+  if(results[0] !== results[1]) throw new Error("The two match-agents' games reported different results");
+
+  // handleGameComplete runs right after the result is reported - give the
+  // stats a moment to land.
+  await new Promise((resolve) => setTimeout(resolve, 2_000));
+  const stats = await Promise.all(agents.map((agent) => readRecordedStats(agent.pluginFolder)));
+  for(const [i, agent] of agents.entries()){
+    console.log(`[${agent.label}] recorded stats: ${stats[i] ? `${stats[i]!.games} game(s), ${stats[i]!.wins} win(s)` : "none"}`);
+    if(!stats[i] || stats[i]!.games === 0) throw new Error(`The ${agent.label}'s match-agent didn't record the game`);
+  }
+  const winners = (games[0].result?.value as { winners?: Array<string> } | undefined)?.winners ?? [];
+  const wins = stats.reduce((total, s) => total + (s?.wins ?? 0), 0);
+  if(winners.length === 0){
+    console.log("The match was a draw - no win to record.");
+  } else if(wins === 0){
+    throw new Error(`The game reported winner(s) ${winners.join(", ")}, but no match-agent recorded a win`);
+  }
+  console.log("\nMatch result recorded by both match-agents.");
 }
 
 function requireEnv(env: Record<string, string>, name: string): string {

@@ -9,6 +9,8 @@
 export type GameLauncherLocalSettings = {
   binaryLocation?: string,
   localConfig?: unknown,
+  // This machine's userArgs per connection mode (coordinator type).
+  connectionArgs?: Record<string, unknown>,
 };
 
 async function matchAgentFetch(
@@ -62,5 +64,31 @@ export async function getGameProcessStatus(
     matchAgentUrl, authCode,
     `/v1/game-launcher/${encodeURIComponent(pluginName)}/process/${encodeURIComponent(handleId)}`
   );
+  return res.json();
+}
+
+// Has the plugin download and install its own binary (getBinary) into
+// match-agent's data folder for it, and makes that the active binaryLocation.
+export async function installGameLauncherBinary(
+  matchAgentUrl: string, authCode: string, pluginName: string
+): Promise<{ binaryLocation: string }> {
+  const res = await matchAgentFetch(matchAgentUrl, authCode, `/v1/game-launcher/${encodeURIComponent(pluginName)}/update`, {
+    method: "POST",
+  });
+  return res.json();
+}
+
+export type GameProcessSummary = {
+  handleId: string,
+  pluginName: string,
+  exited: false | { code: number },
+  relayRoomId: string,
+  // What the game reported (GameEndedResult), once it has.
+  result: { kind: string, value: unknown } | null,
+};
+
+// Every game this match-agent has started, with whatever result each reported.
+export async function listGameProcesses(matchAgentUrl: string, authCode: string): Promise<Array<GameProcessSummary>> {
+  const res = await matchAgentFetch(matchAgentUrl, authCode, "/v1/game-launcher/processes");
   return res.json();
 }
