@@ -35,7 +35,7 @@ services:
   relay-room:
     build:
       context: ../..
-      dockerfile: core/relay-server/Dockerfile
+      dockerfile: core/relay-server/cloudflare/Dockerfile
     ports:
       - "7343:80"  # Main server port
     environment:

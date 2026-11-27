@@ -34,6 +34,15 @@ COPY core/types/package.json core/types/tsconfig.json core/types/
 COPY core/types/src/ core/types/src/
 COPY core/utils/package.json core/utils/tsconfig.json core/utils/
 COPY core/utils/src/ core/utils/src/
+# ikemen-go's own workspace dependencies, built by its "prepare" too: the
+# zip extractor its getBinary uses and the direct-IP coordinator client
+# (plus its protocol types) its startGame connects through.
+COPY plugins/download/archive/zip/package.json plugins/download/archive/zip/tsconfig.json plugins/download/archive/zip/
+COPY plugins/download/archive/zip/src/ plugins/download/archive/zip/src/
+COPY plugins/game-launcher/shared/direct-ip-coordinator/types/package.json plugins/game-launcher/shared/direct-ip-coordinator/types/tsconfig.json plugins/game-launcher/shared/direct-ip-coordinator/types/
+COPY plugins/game-launcher/shared/direct-ip-coordinator/types/src/ plugins/game-launcher/shared/direct-ip-coordinator/types/src/
+COPY plugins/game-launcher/shared/direct-ip-coordinator/client/package.json plugins/game-launcher/shared/direct-ip-coordinator/client/tsconfig.json plugins/game-launcher/shared/direct-ip-coordinator/client/
+COPY plugins/game-launcher/shared/direct-ip-coordinator/client/src/ plugins/game-launcher/shared/direct-ip-coordinator/client/src/
 COPY plugins/game-launcher/ikemen-go/package.json plugins/game-launcher/ikemen-go/tsconfig.json plugins/game-launcher/ikemen-go/
 COPY plugins/game-launcher/ikemen-go/src/ plugins/game-launcher/ikemen-go/src/
 COPY examples/mugen/services/titled-room/package.json examples/mugen/services/titled-room/

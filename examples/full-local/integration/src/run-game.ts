@@ -54,9 +54,37 @@ export async function runGame(numPlayers: number){
   }
 }
 
+// What simple-game.roster-lock.json needs match-agent to have: its selection
+// script is JavaScript (untrusted ts/js), its pieces are .tar files served
+// over http by the download provider, and a piece-selection-sort plugin gets
+// the post-match bookkeeping (handleFullSelection/handleGameComplete).
+const REQUIRED_PLUGINS = [
+  "plugins/untrusted/script/ts", "plugins/untrusted/config/json",
+  "plugins/download/protocol/http", "plugins/download/archive/tar",
+  "plugins/piece-selection-sort/highest-winrate-locally",
+];
+
+// Sequential: installs write to match-agent's one plugin manifest and
+// node_modules, and concurrent installs corrupt each other's package.json.
+async function installRequiredPlugins({ port, authCode }: { port: string, authCode: string }){
+  console.log("Installing the plugins the roster needs into match-agent...");
+  for(const pluginPath of REQUIRED_PLUGINS){
+    const res = await fetch(
+      `http://localhost:${port}/v1/game-launcher/${encodeURIComponent(path.join(REPO_ROOT, pluginPath))}/install`,
+      { method: "POST", headers: { Authorization: `Bearer ${authCode}` } },
+    );
+    if(!res.ok) throw new Error(`Installing ${pluginPath} failed (${res.status}): ${await res.text()}`);
+  }
+}
+
+// Starts match-agent with its own temporary plugin folder - not its default
+// (~/roster-lock/plugins), so a run neither depends on nor changes whatever
+// a developer's real match-agent has installed - and installs the plugins
+// the roster needs into it.
 export async function startMatchAgent(
   processes: ProcessGroup, { port, authCode, folder }: { port: string, authCode: string, folder: string }
 ){
+  const pluginFolder = processes.mkTempDir(path.join(os.tmpdir(), "roster-lock-plugins-"));
   console.log("Building match-agent...");
   const matchAgentUrl = `http://localhost:${port}`;
   const matchAgentBuildExit = await runToCompletion(
@@ -73,10 +101,12 @@ export async function startMatchAgent(
       "--port", port,
       "--auth-code", authCode,
       "--piece-folder", folder,
+      "--plugin-folder", pluginFolder,
     ]
   );
   await waitForHttpOk(matchAgentUrl, 15_000);
   console.log("match-agent is up.");
+  await installRequiredPlugins({ port, authCode });
 }
 
 export async function runPlayers(
