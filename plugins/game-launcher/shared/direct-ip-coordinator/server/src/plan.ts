@@ -17,7 +17,7 @@
 // If no candidate works, players connect through a peer-to-peer WebRTC tunnel
 // between their match-agents (PlanOptions.webrtc; null only in tests).
 
-import { Assignment, IceServer, LocalCheck, LocalCheckResults, Route } from "@roster-lock/direct-ip-coordinator-types";
+import { Assignment, HostPreference, IceServer, LocalCheck, LocalCheckResults, Route } from "@roster-lock/direct-ip-coordinator-types";
 
 export type { Assignment, IceServer, LocalCheck, Route };
 
@@ -34,8 +34,8 @@ export type Peer = {
   localAddresses: Array<string>,
   // What this machine wrote to its rendezvous temp file.
   localNonce: string,
-  // The matchmaker's choice of host - tried first.
-  preferHost: boolean,
+  // The player's own say in hosting (see HostPreference).
+  hostPreference: HostPreference,
 };
 
 // checks[clientId][hostId]
@@ -62,11 +62,23 @@ export function routeBetween(host: Peer, client: Peer, checks: LocalChecks): { r
   return { route: "internet", hostIp: host.publicIp };
 }
 
-export function candidateOrder(peers: Array<Peer>): Array<Peer> {
+const PREFERENCE_RANK: Record<HostPreference, number> = { "Likes Hosting": 0, "Willing to Host": 1, "Do not Host": 2 };
+
+// Everyone, by hosting preference - those who like hosting, then those
+// willing to, then those who opted out - each by machine id (so the same
+// inputs always pick the same host).
+export function preferenceOrder(peers: Array<Peer>): Array<Peer> {
   return [...peers].sort((a, b) => {
-    if (a.preferHost !== b.preferHost) return a.preferHost ? -1 : 1;
+    const rank = PREFERENCE_RANK[a.hostPreference] - PREFERENCE_RANK[b.hostPreference];
+    if (rank !== 0) return rank;
     return a.machineId < b.machineId ? -1 : a.machineId > b.machineId ? 1 : 0;
   });
+}
+
+// Who may host a direct connection, in the order they're tried. A player who
+// opted out isn't one, however reachable their port.
+export function candidateOrder(peers: Array<Peer>): Array<Peer> {
+  return preferenceOrder(peers).filter((peer) => peer.hostPreference !== "Do not Host");
 }
 
 export async function planConnection(
@@ -98,9 +110,12 @@ export async function planConnection(
     return { ok: true, hostId: host.machineId, assignments };
   }
 
+  // Nobody hosts directly: a tunnel, whose hub is anyone - an opted-out
+  // player only when everyone has.
   if (options.webrtc) {
     const { iceServers } = options.webrtc;
-    const [host, ...clients] = candidateOrder(peers);
+    const [host] = preferenceOrder(peers);
+    const clients = peers.filter((peer) => peer.machineId !== host.machineId);
     const assignments: Record<string, Assignment> = {
       [host.machineId]: { party: "host", port: host.listenPort, webrtc: { peers: clients.map((c) => c.machineId), iceServers } },
     };
@@ -114,6 +129,9 @@ export async function planConnection(
   }
 
   const ports = [...new Set(peers.map((peer) => peer.listenPort))].join("/");
+  if (candidateOrder(peers).length === 0) {
+    return { ok: false, reason: "Nobody in this match allows hosting a direct connection - one player needs to allow hosting" };
+  }
   return {
     ok: false,
     reason: "Neither player can accept a connection from the internet, and you aren't on a network that "

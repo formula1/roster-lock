@@ -2,12 +2,15 @@ import { connect, createServer } from "node:net";
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { WebSocketServer, WebSocket } from "ws";
 import { MessageBridge } from "@roster-lock/utils";
-import {
-  negotiateDirectConnection, coordinatorSocketUrl, signedConnection, rendezvousFilePath,
-} from "../src/negotiate";
+import { coordinatorSocketUrl, signedConnection } from "@roster-lock/direct-ip-coordinator-types";
+import { negotiateDirectConnection, rendezvousFilePath } from "../src/negotiate";
+
+// negotiateDirectConnection reads this machine's LAN addresses itself; pin
+// them so the register request is predictable.
+vi.mock("../src/localAddress", () => ({ getLocalNetworkAddresses: () => ["192.168.1.5"] }));
 
 // A stand-in for the website's direct-ip-game-coordinator: one MessageBridge
 // per connection. `onRegister` runs for each peer's register request and
@@ -56,7 +59,7 @@ describe("negotiateDirectConnection", () => {
   async function base() {
     return {
       roomId: "relay room/1", machineId: "m1", listenPort: GAME_PORT,
-      localAddresses: ["192.168.1.5"], preferHost: true, rendezvousDir: await tempDir(),
+      hostPreference: "Likes Hosting", rendezvousDir: await tempDir(),
       sign: async (payload: Record<string, unknown>) => `signed:${JSON.stringify(payload)}`,
     };
   }
@@ -84,7 +87,7 @@ describe("negotiateDirectConnection", () => {
       `signed:${JSON.stringify(signedConnection({ roomId: "relay room/1", machineId: "m1", timestamp }))}`,
     );
     expect(register).toEqual({
-      listenPort: GAME_PORT, localAddresses: ["192.168.1.5"], preferHost: true,
+      listenPort: GAME_PORT, localAddresses: ["192.168.1.5"], hostPreference: "Likes Hosting",
       localNonce: expect.stringMatching(/^[0-9a-f]{48}$/),
     });
   });
@@ -163,7 +166,7 @@ describe("negotiateDirectConnection", () => {
 
   it("rejects when the coordinator can't be reached", async () => {
     await expect(negotiateDirectConnection({ ...await base(), coordinatorUrl: "http://127.0.0.1:1" }))
-      .rejects.toThrow(/Couldn't reach/);
+      .rejects.toThrow(/Couldn't connect to the game coordinator/);
   });
 
   it("builds ws/wss URLs from http/https", () => {

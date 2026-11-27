@@ -1,32 +1,27 @@
-// A small rendezvous protocol for game launchers that connect two machines by
-// raw IP (roster-lock's ConnectionConfig["type"] === "direct-tcp"): the host
-// doesn't necessarily know its own reachable address upfront (NAT, or it
-// hasn't bound its listen socket yet), so both sides register with a
-// coordinator instead of one being handed the other's address directly. The
-// host registers once it's listening; a client blocks on the coordinator
-// until the host has, then learns the host's address from the reply. See
-// docs/v2/ikemen-go/game-coordinator.md - written for ikemen-go, but nothing
-// in this package is ikemen-specific.
+// The client half of the direct-IP coordinator (../server): connects two or
+// more players' machines for a direct-TCP game. See
+// @roster-lock/direct-ip-coordinator-types for the protocol.
 //
-// The coordinator also prefers routing a same-network pair over localhost/
-// LAN instead of whatever address is reachable from outside it - see
-// server.ts's serveClient and localAddress.ts.
+// For a game launcher:
+//   supportedConnectionModes: { [DIRECT_IP_COORDINATOR]: directIpConnectionMode }
+//     - the mode, with its per-machine settings (hostPort, hostPreference)
+//   connectDirectIp(connectionConfig, args) - in startGame: the coordinator
+//     decides who hosts and how everyone else reaches them (localhost, LAN,
+//     internet, or a WebRTC tunnel), and this resolves with this machine's
+//     role: host (listen on `port`) or client (dial `hostIp`:`port`). Call
+//     its close() once the game exits.
 //
-// server.ts is the coordinator side - meant to run as its own standalone
-// service (see examples/services/coordinators/direct-ip) that also answers
-// relay-server's game-coordinator webhooks to learn each room's expected
-// client count. client.ts is the game-launcher-plugin side that dials it.
-export { startCoordinatorServer, CoordinatorServer } from "./server";
-export { registerAsHost, awaitHostAddress, waitForLocalPortOpen } from "./client";
-export { getLocalNetworkAddresses } from "./localAddress";
-export {
-  HostRegisterMessage, ClientRegisterMessage, RegisterMessage, HostAddressMessage,
-} from "./protocol";
-export {
-  negotiateDirectConnection, signedConnection, coordinatorSocketUrl, rendezvousFilePath,
-  NEGOTIATE_CONNECT_SIGNATURE_SERVICE,
-  NegotiatedRole, NegotiatedConnection, NegotiateOptions,
-} from "./negotiate";
-export { createTunnelClient, createTunnelHost, Tunnel, TunnelClient, TunnelHost, IceServer } from "./tunnel";
-export { ConnectionFailedError, ConnectionFailureStage, isConnectionFailedError } from "./errors";
-export { checkNetwork, NetworkReport, TcpProof } from "./networkCheck";
+// For match-agent:
+//   checkNetwork(options) - on joining a room: can this machine be reached
+//     on its game port (signed by the coordinator), and what its NAT looks
+//     like.
+//   isConnectionFailedError(error) - whether connecting the players failed,
+//     and at which stage (error.stage: "coordinator", "pairing" or "webrtc").
+//
+// negotiateDirectConnection is connectDirectIp without a game launcher
+// around it. Option and result types: Parameters<typeof fn>[0] and
+// Awaited<ReturnType<typeof fn>>.
+export { DIRECT_IP_COORDINATOR, directIpConnectionMode, connectDirectIp } from "./connectionMode";
+export { negotiateDirectConnection } from "./negotiate";
+export { checkNetwork } from "./networkCheck";
+export { isConnectionFailedError } from "./errors";

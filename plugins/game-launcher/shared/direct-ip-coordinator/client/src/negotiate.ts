@@ -6,10 +6,11 @@ import { join } from "node:path";
 import { MessageBridge } from "@roster-lock/utils";
 import { Tunnel, TunnelClient, TunnelHost, createTunnelClient, createTunnelHost } from "./tunnel";
 import { ConnectionFailedError } from "./errors";
+import { getLocalNetworkAddresses } from "./localAddress";
 import {
   Assignment, ConnectAuth, DIRECT_IP_PATH as PATH, ErrorEvent, GetOfferRequest, LocalCheckRequest, LocalCheckResults,
   OfferForAnswerRequest, OutgoingIceCandidate, RegisterRequest, RelayedIceCandidate, SendAnswerRequest,
-  CONNECT_SIGNATURE_SERVICE, coordinatorSocketUrl, signedConnection,
+  TunnelOpenEvent, HostPreference, coordinatorSocketUrl, signedConnection,
 } from "@roster-lock/direct-ip-coordinator-types";
 
 // Client half of the negotiating rendezvous (@roster-lock/direct-ip-
@@ -28,10 +29,6 @@ import {
 // @roster-lock/direct-ip-coordinator-types, shared with ../server (and
 // ../tests runs the two against each other).
 
-// The older names, kept for callers.
-export const NEGOTIATE_CONNECT_SIGNATURE_SERVICE = CONNECT_SIGNATURE_SERVICE;
-export { ConnectAuth, coordinatorSocketUrl, signedConnection };
-
 export type NegotiatedRole =
   | { party: "host", port: number }
   | { party: "client", hostIp: string, port: number, route: string };
@@ -47,9 +44,9 @@ export type NegotiateOptions = {
   roomId: string,
   machineId: string,
   listenPort: number,
-  localAddresses: Array<string>,
-  // The matchmaker's choice of host - tried first, not guaranteed.
-  preferHost: boolean,
+  // This player's say in hosting - the coordinator still only picks a host
+  // everyone can reach.
+  hostPreference: HostPreference,
   // Signs the connection with this machine's per-match relay key (the
   // coordinator checks it against the key relay-server registered, and turns
   // away any connection that doesn't verify).
@@ -142,6 +139,11 @@ export async function negotiateDirectConnection(options: NegotiateOptions): Prom
   const dir = options.rendezvousDir ?? RENDEZVOUS_DIR;
   const nonceFile = rendezvousFilePath(options.roomId, options.machineId, dir);
   const localNonce = randomBytes(24).toString("hex");
+  // This machine's LAN addresses, for a same-network peer to try - read from
+  // its own interfaces, never taken from the caller. Capped at the 16 the
+  // coordinator accepts (Docker bridges and VPNs add up). Read before the
+  // first await: ../tests stubs the interfaces around just this call.
+  const localAddresses = getLocalNetworkAddresses().slice(0, 16);
   await mkdir(dir, { recursive: true });
   await writeFile(nonceFile, localNonce);
   let held = await holdPort(options.listenPort);
@@ -182,6 +184,10 @@ export async function negotiateDirectConnection(options: NegotiateOptions): Prom
       });
       const addTunnel = <T extends TunnelClient | TunnelHost>(peerId: string, tunnel: T): T => {
         tunnels.set(peerId, tunnel);
+        // Each end reports each of its tunnels open; the coordinator is done
+        // once every tunnel's two ends have. Sent before resolveWhenTunnelsOpen
+        // closes the socket (its .then is registered after this one).
+        tunnel.opened.then(() => bridge.sendEvent(PATH.tunnelOpen, { peerId } satisfies TunnelOpenEvent)).catch(() => {});
         for (const candidate of heldCandidates.get(peerId) ?? []) tunnel.addRemoteCandidate(candidate);
         heldCandidates.delete(peerId);
         tunnel.opened.catch((e) => fail(new ConnectionFailedError((e as Error).message, "webrtc")));
@@ -260,7 +266,8 @@ export async function negotiateDirectConnection(options: NegotiateOptions): Prom
 
       ws.addEventListener("open", () => {
         bridge.sendRequest(PATH.register, {
-          listenPort: options.listenPort, localAddresses: options.localAddresses, localNonce, preferHost: options.preferHost,
+          listenPort: options.listenPort, localAddresses,
+          localNonce, hostPreference: options.hostPreference,
         } satisfies RegisterRequest).catch((e) => fail(new ConnectionFailedError(String((e as Error)?.message ?? e), "pairing")));
       });
       ws.addEventListener("message", (event) => {
@@ -273,7 +280,13 @@ export async function negotiateDirectConnection(options: NegotiateOptions): Prom
         bridge.handleMessage(message).catch(() => fail(new Error("The coordinator sent something unreadable")));
       });
       ws.addEventListener("error", () => fail(
-        new ConnectionFailedError(`Couldn't reach the game coordinator at ${options.coordinatorUrl}`, "coordinator"),
+        // A refused upgrade looks the same as an unreachable server here:
+        // WebSocket doesn't expose the HTTP status. The coordinator refuses
+        // (404) a room relay-server never told it about, or that's finished.
+        new ConnectionFailedError(
+          `Couldn't connect to the game coordinator at ${options.coordinatorUrl} - it's unreachable, or this match's room isn't open there`,
+          "coordinator",
+        ),
       ));
       ws.addEventListener("close", () => fail(
         new ConnectionFailedError("The game coordinator closed the connection before pairing the players", "coordinator"),

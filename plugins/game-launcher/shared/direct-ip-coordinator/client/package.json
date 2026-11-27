@@ -1,13 +1,24 @@
 {
   "name": "@roster-lock/direct-ip-coordinator",
   "version": "1.0.0",
-  "private": true,
-  "description": "Rendezvous protocol + TCP coordinator for game-launcher plugins using roster-lock's direct-tcp connection mode - shared between any such plugin and a standalone coordinator service",
+  "description": "Client half of the direct-IP coordinator: connects players' machines for a direct-TCP game (localhost, LAN, internet, or a WebRTC tunnel), as decided by @roster-lock/direct-ip-coordinator-server",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/formula1/roster-lock.git",
+    "directory": "plugins/game-launcher/shared/direct-ip-coordinator/client"
+  },
   "license": "JSON",
   "author": "Sam Tobia",
   "type": "commonjs",
   "main": "dist/index.js",
   "types": "./src/index.ts",
+  "files": [
+    "dist",
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "rimraf ./dist && tsc",
     "prepare": "pnpm run build",
@@ -23,6 +34,7 @@
   },
   "dependencies": {
     "@roster-lock/direct-ip-coordinator-types": "workspace:*",
+    "@roster-lock/types": "workspace:*",
     "@roster-lock/utils": "workspace:*",
     "werift": "0.26.0"
   }

@@ -1,12 +1,18 @@
-import { createServer as createHttpServer, Server as HttpServer } from "node:http";
+import { createServer as createHttpServer, request as httpRequest, Server as HttpServer } from "node:http";
 import { createServer, connect, AddressInfo, Server } from "node:net";
 import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import os, { tmpdir } from "node:os";
+import { vi } from "vitest";
 import { dirname, join } from "node:path";
 import { WebSocketServer, WebSocket as WS, RawData } from "ws";
 import { unstable_startWorker } from "wrangler";
 import { SIGNATURE, SymmetricSignatureKey, canonicalJSONStringify } from "@roster-lock/utils";
-import { negotiateDirectConnection, NegotiatedConnection } from "@roster-lock/direct-ip-coordinator";
+import { negotiateDirectConnection } from "@roster-lock/direct-ip-coordinator";
+import type { HostPreference } from "@roster-lock/direct-ip-coordinator-types";
+
+// The client only exports its functions; types come from them.
+export type NegotiatedConnection = Awaited<ReturnType<typeof negotiateDirectConnection>>;
+export type ClientConnection = Extract<NegotiatedConnection, { party: "client" }>;
 
 type PrivateKey = Parameters<typeof SIGNATURE.ASYMMETRIC.createSignature>[0];
 
@@ -17,6 +23,9 @@ export type Coordinator = {
   // Signs /network-check results; its public half, for checking them.
   publicKey: string,
   announceRoom(roomId: string, players: Array<Player>): Promise<void>,
+  // Whether the room would still take a connection: false once it has
+  // finished (or failed) and deleted itself - its upgrade is refused (404).
+  roomIsOpen(roomId: string): Promise<boolean>,
   stop(): Promise<void>,
 };
 
@@ -71,6 +80,15 @@ export async function startCoordinator(): Promise<Coordinator> {
       });
       if (!response.ok) throw new Error(`room-complete webhook: ${response.status} ${await response.text()}`);
     },
+    roomIsOpen: (roomId) => new Promise((resolve, reject) => {
+      const req = httpRequest(new URL(`/rooms/${encodeURIComponent(roomId)}/ws`, url), {
+        headers: { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "ZTJlLXJvb20tY2hlY2s=" },
+      });
+      req.on("upgrade", (_res, socket) => { socket.destroy(); resolve(true); });
+      req.on("response", (res) => { res.resume(); resolve(res.statusCode !== 404); });
+      req.on("error", reject);
+      req.end();
+    }),
     stop: () => worker.dispose(),
   };
 }
@@ -86,7 +104,7 @@ export type Player = {
   // Its own temp folder, unless shared to put two players on "one computer".
   rendezvousDir: string,
   negotiate(options: {
-    coordinatorUrl: string, roomId: string, localAddresses?: Array<string>, preferHost?: boolean,
+    coordinatorUrl: string, roomId: string, localAddresses?: Array<string>, hostPreference?: HostPreference,
   }): Promise<NegotiatedConnection>,
   sign(payload: Record<string, unknown>): Promise<string>,
 };
@@ -103,6 +121,27 @@ export async function tempDir(){
   return dir;
 }
 
+// The client reads its LAN addresses from the OS itself. Every player here
+// is on this one computer, so its real addresses would make every pair
+// "same-network"; instead each test says what the interfaces report (none,
+// by default). Only for the call that reads them: negotiateDirectConnection
+// reads them synchronously, before its first await, and werift needs the
+// real interfaces afterwards for its ICE candidates. (The client's dist is
+// CommonJS and looks networkInterfaces up on the os module at call time, so
+// a spy on it is enough.)
+function withLocalAddresses<T>(addresses: Array<string>, start: () => T): T {
+  const spy = vi.spyOn(os, "networkInterfaces").mockReturnValue({
+    test0: addresses.map((address) => ({
+      address, family: "IPv4", internal: false, netmask: "255.255.255.0", mac: "00:00:00:00:00:00", cidr: `${address}/24`,
+    })),
+  });
+  try {
+    return start();
+  } finally {
+    spy.mockRestore();
+  }
+}
+
 // A match-agent: its per-match key pair (relay-server would hand it one),
 // a free port, and negotiateDirectConnection as GameLauncher calls it.
 export async function player(machineId: string, options: { rendezvousDir?: string, signWith?: PrivateKey } = {}): Promise<Player> {
@@ -114,11 +153,11 @@ export async function player(machineId: string, options: { rendezvousDir?: strin
   );
   return {
     machineId, publicKey: keys.publicVerificationKey, port, rendezvousDir, sign,
-    async negotiate({ coordinatorUrl, roomId, localAddresses = [], preferHost = false }){
-      const connection = await negotiateDirectConnection({
-        coordinatorUrl, roomId, machineId, listenPort: port, localAddresses, preferHost, sign, rendezvousDir,
+    async negotiate({ coordinatorUrl, roomId, localAddresses = [], hostPreference = "Willing to Host" }){
+      const connection = await withLocalAddresses(localAddresses, () => negotiateDirectConnection({
+        coordinatorUrl, roomId, machineId, listenPort: port, hostPreference, sign, rendezvousDir,
         timeoutMs: 45_000,
-      });
+      }));
       cleanups.push(() => connection.close());
       return connection;
     },
@@ -144,12 +183,20 @@ export function roomId(){
 // ---- the game ----
 
 // Stands in for the game: the host listens on its port (now free, since
-// negotiation released it) and echoes; the client dials what it was told
+// negotiation released it) and echoes; each client dials what it was told
 // and checks a round trip actually crosses the connection.
 export async function playGame(host: { port: number }, client: { hostIp: string, port: number }): Promise<string> {
+  return (await playGameWith(host, [client]))[0];
+}
+
+export async function playGameWith(host: { port: number }, clients: Array<{ hostIp: string, port: number }>): Promise<Array<string>> {
   const server: Server = createServer((socket) => socket.pipe(socket));
   await new Promise<void>((resolve) => server.listen(host.port, resolve));
   cleanups.push(() => new Promise((resolve) => server.close(resolve)));
+  return Promise.all(clients.map((client) => roundTrip(client)));
+}
+
+function roundTrip(client: { hostIp: string, port: number }): Promise<string> {
   return new Promise((resolve, reject) => {
     const socket = connect({ host: client.hostIp, port: client.port });
     const timer = setTimeout(() => { socket.destroy(); reject(new Error("game connection timed out")); }, 15_000);

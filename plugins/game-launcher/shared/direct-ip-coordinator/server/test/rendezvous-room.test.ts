@@ -97,7 +97,7 @@ class FakeSocket {
 const ROOM = "relay-room-1";
 
 function registration(overrides: Partial<RegisterRequest> = {}): RegisterRequest {
-  return { listenPort: 7000, localAddresses: [], localNonce: "nonce-0123456789abcdef", preferHost: false, ...overrides };
+  return { listenPort: 7000, localAddresses: [], localNonce: "nonce-0123456789abcdef", hostPreference: "Willing to Host", ...overrides };
 }
 
 async function machine(machineId: string) {
@@ -159,7 +159,7 @@ async function pair(options: {
 describe("RendezvousRoom", () => {
   it("assigns roles once every expected machine has registered", async () => {
     const { wsA, wsB } = await pair({ probe: async () => true });
-    expect(await wsA.register(registration({ preferHost: true }))).toBeNull();
+    expect(await wsA.register(registration({ hostPreference: "Likes Hosting" }))).toBeNull();
     await wsB.register(registration());
 
     await vi.waitFor(() => {
@@ -175,7 +175,7 @@ describe("RendezvousRoom", () => {
       // b can reach a's LAN address.
       checkB: (id) => ({ fileNonce: null, reachableAddress: id === "a" ? "192.168.1.5" : null }),
     });
-    await wsA.register(registration({ localAddresses: ["192.168.1.5"], preferHost: true }));
+    await wsA.register(registration({ localAddresses: ["192.168.1.5"], hostPreference: "Likes Hosting" }));
     await wsB.register(registration({ localAddresses: ["192.168.1.9"] }));
     await vi.waitFor(() => {
       expect(wsB.received).toEqual([["assigned", { party: "client", hostIp: "192.168.1.5", port: 7000, route: "same-network" }]]);
@@ -187,7 +187,7 @@ describe("RendezvousRoom", () => {
       ips: ["203.0.113.1", "203.0.113.1"],
       checkB: (id) => ({ fileNonce: id === "a" ? "nonce-a-0123456789" : null, reachableAddress: null }),
     });
-    await wsA.register(registration({ localNonce: "nonce-a-0123456789", preferHost: true }));
+    await wsA.register(registration({ localNonce: "nonce-a-0123456789", hostPreference: "Likes Hosting" }));
     await wsB.register(registration());
     await vi.waitFor(() => {
       expect(wsB.received).toEqual([["assigned", { party: "client", hostIp: "127.0.0.1", port: 7000, route: "same-computer" }]]);
@@ -251,7 +251,17 @@ describe("RendezvousRoom", () => {
       await expectTurnedAway(ws, /too old/);
     });
 
-    it("turns away anyone - and stores nothing - for a room relay-server never announced", async () => {
+    it("refuses the upgrade (404) for a room relay-server never announced", async () => {
+      const room = makeRoom();
+      const response = await room.state.room!.fetch(new Request(`https://rendezvous/ws?roomId=${ROOM}`, {
+        headers: { Upgrade: "websocket" },
+      }));
+      expect(response.status).toBe(404);
+      expect(room.state.storage.data.size).toBe(0);
+      expect(room.state.getWebSockets()).toEqual([]);
+    });
+
+    it("turns away anyone - and stores nothing - for a room relay-server never announced, past the upgrade", async () => {
       const room = makeRoom();
       const ws = new FakeSocket();
       await room.connect(await machine("a"), ws, "203.0.113.1");
@@ -298,7 +308,7 @@ describe("RendezvousRoom", () => {
     room.wake();
     await room.connect(a, wsA, "203.0.113.1");
     room.wake();
-    await wsA.register(registration({ preferHost: true }));
+    await wsA.register(registration({ hostPreference: "Likes Hosting" }));
     room.wake();
     await room.connect(b, wsB, "198.51.100.7");
     room.wake();
@@ -311,7 +321,7 @@ describe("RendezvousRoom", () => {
 
   it("plans with whatever answers it has when the local-check round times out", async () => {
     const { room, wsA, wsB } = await pair({ probe: async () => true, checkB: "never" });
-    await wsA.register(registration({ preferHost: true }));
+    await wsA.register(registration({ hostPreference: "Likes Hosting" }));
     await wsB.register(registration());
     await new Promise((r) => setTimeout(r, 20));
     expect(wsA.events).toEqual([]);
@@ -324,7 +334,7 @@ describe("RendezvousRoom", () => {
 
   it("deletes everything once it has paired the players, so a late player is turned away", async () => {
     const { room, a, wsA, wsB } = await pair({ probe: async () => true });
-    await wsA.register(registration({ preferHost: true }));
+    await wsA.register(registration({ hostPreference: "Likes Hosting" }));
     await wsB.register(registration());
     await vi.waitFor(() => expect(wsA.closed?.reason).toBe("done"));
     expect(room.state.storage.data.size).toBe(0);
@@ -350,7 +360,7 @@ describe("RendezvousRoom", () => {
       wsB.tunnel["get-offer"] = (value) => { calls.push(["b get-offer", value]); return "offer-sdp"; };
       wsA.tunnel["offer-for-answer"] = (value) => { calls.push(["a offer-for-answer", value]); return "answer-sdp"; };
       wsB.tunnel["send-answer"] = (value) => { calls.push(["b send-answer", value]); return null; };
-      await wsA.register(registration({ preferHost: true }));
+      await wsA.register(registration({ hostPreference: "Likes Hosting" }));
       await wsB.register(registration());
 
       await vi.waitFor(() => expect(calls).toHaveLength(3));
@@ -365,11 +375,16 @@ describe("RendezvousRoom", () => {
       ]);
       expect(wsA.closed).toBeNull();
 
-      // The signalling window closes: sockets closed, room forgotten.
+      // Nobody reports the tunnel open in time: the match fails, and the
+      // room is forgotten.
       room.wake();
       await room.alarm();
-      expect(wsA.closed?.reason).toBe("done");
+      const failed = ["error", { message: "The peer-to-peer tunnel didn't open in time" }];
+      expect(wsA.received).toContainEqual(failed);
+      expect(wsB.received).toContainEqual(failed);
+      expect(wsA.closed?.reason).toBe("failed");
       expect(room.state.storage.data.size).toBe(0);
+      expect(room.state.storage.alarmAt).toBeNull();
     });
 
     it("relays ICE candidates between a tunnel's two ends, across hibernation", async () => {
@@ -377,7 +392,7 @@ describe("RendezvousRoom", () => {
       wsB.tunnel["get-offer"] = () => "offer-sdp";
       wsA.tunnel["offer-for-answer"] = () => "answer-sdp";
       wsB.tunnel["send-answer"] = () => null;
-      await wsA.register(registration({ preferHost: true }));
+      await wsA.register(registration({ hostPreference: "Likes Hosting" }));
       await wsB.register(registration());
       await vi.waitFor(() => expect(wsB.events).toHaveLength(1));
 
@@ -401,22 +416,25 @@ describe("RendezvousRoom", () => {
       expect(wsA.events).toEqual([]);
     });
 
-    it("tells both ends when the tunnel can't be signalled", async () => {
-      const { wsA, wsB } = await tunnelPair();
+    it("fails the whole room when the tunnel can't be signalled", async () => {
+      const { room, wsA, wsB } = await tunnelPair();
       wsB.tunnel["get-offer"] = () => { throw new Error("no WebRTC here"); };
-      await wsA.register(registration({ preferHost: true }));
+      await wsA.register(registration({ hostPreference: "Likes Hosting" }));
       await wsB.register(registration());
       const failed = ["error", { message: expect.stringMatching(/tunnel: no WebRTC here/) }];
       await vi.waitFor(() => {
         expect(wsA.received).toContainEqual(failed);
         expect(wsB.received).toContainEqual(failed);
       });
+      expect(wsA.closed?.reason).toBe("failed");
+      expect(wsB.closed?.reason).toBe("failed");
+      expect(room.state.storage.data.size).toBe(0);
     });
 
     it("times out a signalling step the peer never answers, before the room's deadline", async () => {
       const { room, wsA, wsB } = await tunnelPair();
       wsB.tunnel["get-offer"] = () => new Promise(() => {});
-      await wsA.register(registration({ preferHost: true }));
+      await wsA.register(registration({ hostPreference: "Likes Hosting" }));
       await wsB.register(registration());
       await vi.waitFor(() => expect(room.state.storage.data.get("phase")).toBe("relaying"));
 
@@ -425,27 +443,67 @@ describe("RendezvousRoom", () => {
       const failed = ["error", { message: "Couldn't set up the peer-to-peer tunnel: Request timed out" }];
       expect(wsA.received).toContainEqual(failed);
       expect(wsB.received).toContainEqual(failed);
-      // The deadline is still there to close up.
+      expect(wsA.closed?.reason).toBe("failed");
+      expect(room.state.storage.data.size).toBe(0);
+      expect(room.state.storage.alarmAt).toBeNull();
+    });
+
+    async function signalled() {
+      const peers = await tunnelPair();
+      peers.wsB.tunnel["get-offer"] = () => "offer-sdp";
+      peers.wsA.tunnel["offer-for-answer"] = () => "answer-sdp";
+      peers.wsB.tunnel["send-answer"] = () => null;
+      await peers.wsA.register(registration({ hostPreference: "Likes Hosting" }));
+      await peers.wsB.register(registration());
+      await vi.waitFor(() => expect(peers.room.state.storage.data.get("phase")).toBe("relaying"));
+      return peers;
+    }
+
+    it("closes up and forgets the room once both ends report the tunnel open, across hibernation", async () => {
+      const { room, wsA, wsB } = await signalled();
+      room.wake();
+      wsA.bridge.sendEvent("tunnel-open", { peerId: "b" });
+      await new Promise((r) => setTimeout(r, 10));
+      // Half a tunnel isn't done.
       expect(wsA.closed).toBeNull();
-      await room.alarm();
-      expect(wsA.closed?.reason).toBe("done");
+      room.wake();
+      wsB.bridge.sendEvent("tunnel-open", { peerId: "a" });
+      await vi.waitFor(() => expect(wsA.closed?.reason).toBe("done"));
+      expect(wsB.closed?.reason).toBe("done");
+      expect(room.state.storage.data.size).toBe(0);
+      expect(room.state.storage.alarmAt).toBeNull();
+    });
+
+    it("ignores a tunnel-open naming a machine that isn't the other end", async () => {
+      const { room, wsA, wsB } = await signalled();
+      wsA.bridge.sendEvent("tunnel-open", { peerId: "a" });
+      wsB.bridge.sendEvent("tunnel-open", { peerId: "z" });
+      await new Promise((r) => setTimeout(r, 10));
+      expect(wsA.closed).toBeNull();
+      expect([...room.state.storage.data.keys()].filter((k) => k.startsWith("tunnel-open:"))).toEqual([]);
+    });
+
+    it("lets an end leave once it has reported, but not the other before it has", async () => {
+      const { room, wsA, wsB } = await signalled();
+      // b reported and left - fine.
+      wsB.bridge.sendEvent("tunnel-open", { peerId: "a" });
+      await new Promise((r) => setTimeout(r, 10));
+      wsB.close(1000, "connected");
+      await room.state.room!.webSocketClose(wsB as any, 1000, "connected");
+      expect(wsA.closed).toBeNull();
+      // a never did: the match fails, and the room goes.
+      wsA.close(1000, "gone");
+      await room.state.room!.webSocketClose(wsA as any, 1000, "gone");
       expect(room.state.storage.data.size).toBe(0);
     });
 
-    it("forgets the room once both tunnel ends have disconnected", async () => {
-      const { room, wsA, wsB } = await tunnelPair();
-      wsB.tunnel["get-offer"] = () => "offer-sdp";
-      wsA.tunnel["offer-for-answer"] = () => "answer-sdp";
-      wsB.tunnel["send-answer"] = () => null;
-      await wsA.register(registration({ preferHost: true }));
-      await wsB.register(registration());
-      await vi.waitFor(() => expect(room.state.storage.data.get("phase")).toBe("relaying"));
-      for (const ws of [wsA, wsB]) {
-        ws.close(1000, "connected");
-        await room.state.room!.webSocketClose(ws as any, 1000, "connected");
-      }
+    it("fails the room when an end leaves before reporting, telling the other", async () => {
+      const { room, wsA, wsB } = await signalled();
+      wsB.close(1000, "gone");
+      await room.state.room!.webSocketClose(wsB as any, 1000, "gone");
+      expect(wsA.received).toContainEqual(["error", { message: "A player disconnected before the peer-to-peer tunnel opened" }]);
+      expect(wsA.closed?.reason).toBe("failed");
       expect(room.state.storage.data.size).toBe(0);
-      expect(room.state.storage.alarmAt).toBeNull();
     });
   });
 });

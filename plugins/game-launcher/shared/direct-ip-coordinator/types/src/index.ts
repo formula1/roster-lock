@@ -4,10 +4,11 @@
 // ../tests runs them against each other.
 //
 // Connect to /rooms/:roomId/ws?machineId=&t=&sig= (coordinatorSocketUrl),
-// where roomId is the relay room id. Anything but one of the machines
-// relay-server's webhook listed, signing with that machine's key, is sent an
-// "error" event and closed. Everything after that comes from that machine,
-// so nothing further is signed.
+// where roomId is the relay room id. A room relay-server never announced (or
+// that already finished) refuses the upgrade with a 404. Otherwise anything
+// but one of the machines relay-server's webhook listed, signing with that
+// machine's key, is sent an "error" event and closed. Everything after that
+// comes from that machine, so nothing further is signed.
 //
 //   peer -> coordinator   request "register" RegisterRequest -> null
 //   coordinator -> peer   request "local-check" LocalCheckRequest -> LocalCheckResults
@@ -24,12 +25,21 @@
 // while both ends trickle ICE candidates through it:
 //   peer -> coordinator   event "ice-candidate" { to, candidate }
 //   coordinator -> peer   event "ice-candidate" { from, candidate }
-// The peers close their sockets once the tunnel is open.
+// and each end reports its tunnel open:
+//   peer -> coordinator   event "tunnel-open" { peerId }
+// The host has one tunnel per client. Once every tunnel has been reported
+// open by both its ends, the room closes everyone's socket and deletes
+// itself. Any tunnel failing - or not opening in time - fails the whole
+// room: every player gets an "error" event.
 //
 // The local check is how two machines prove they're on one computer (one
 // read the nonce the other wrote to a temp file) or one network (one opened
 // a TCP connection to the other's LAN address) - nothing self-reported, and
 // a shared public IP alone proves neither.
+
+// The CoordinatorType (@roster-lock/types) a game launcher lists this
+// coordinator under, and a matchmaker names in a match's ConnectionSetup.
+export const DIRECT_IP_COORDINATOR = "direct-ip";
 
 // ---- connecting ----
 
@@ -83,16 +93,27 @@ export const DIRECT_IP_PATH = {
   offerForAnswer: "offer-for-answer",
   sendAnswer: "send-answer",
   iceCandidate: "ice-candidate",
+  tunnelOpen: "tunnel-open",
 } as const;
 
 // ---- message values ----
+
+// A player's own say in hosting a direct connection (a per-machine setting,
+// not the matchmaker's) - whether others may connect straight to this
+// machine's port. Players who like hosting are tried first, then those
+// willing to; one who opts out is never a direct host, even when their port
+// is reachable. The coordinator still only picks a host the others can
+// reach. A WebRTC tunnel is the fallback when nobody can host directly, and
+// anyone may end up at the hub of that - opting out included.
+export const HOST_PREFERENCES = ["Likes Hosting", "Willing to Host", "Do not Host"] as const;
+export type HostPreference = typeof HOST_PREFERENCES[number];
 
 export type RegisterRequest = {
   listenPort: number,
   localAddresses: Array<string>,
   // Random; written to this machine's rendezvous temp file.
   localNonce: string,
-  preferHost: boolean,
+  hostPreference: HostPreference,
 };
 
 // Asks a peer to check every other machine: read its temp file, and try a
@@ -133,6 +154,8 @@ export type SendAnswerRequest = { peerId: string, answer: string };
 
 export type OutgoingIceCandidate = { to: string, candidate: unknown };
 export type RelayedIceCandidate = { from: string, candidate: unknown };
+// This end's tunnel to peerId is open.
+export type TunnelOpenEvent = { peerId: string };
 
 // Each path's value, by direction - [request, response] for requests.
 export type PeerRequests = {
@@ -140,6 +163,7 @@ export type PeerRequests = {
 };
 export type PeerEvents = {
   [DIRECT_IP_PATH.iceCandidate]: OutgoingIceCandidate,
+  [DIRECT_IP_PATH.tunnelOpen]: TunnelOpenEvent,
 };
 export type CoordinatorRequests = {
   [DIRECT_IP_PATH.localCheck]: [LocalCheckRequest, LocalCheckResults],

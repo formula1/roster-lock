@@ -8,6 +8,7 @@ import { Assignment, IceServer, LocalChecks, Peer, planConnection, PlanOptions, 
 import {
   AssignedEvent, ConnectAuth, DIRECT_IP_PATH as PATH, ErrorEvent, GetOfferRequest, LocalCheckRequest,
   OfferForAnswerRequest, RegisterRequest, RelayedIceCandidate, SendAnswerRequest, readConnectAuth, signedConnection,
+  TunnelOpenEvent, HOST_PREFERENCES,
 } from "@roster-lock/direct-ip-coordinator-types";
 import { probeTcp } from "./probe";
 
@@ -16,7 +17,7 @@ type PublicKey = Parameters<typeof SIGNATURE.ASYMMETRIC.verifySignature>[0];
 // anything else doesn't compile.
 type RoomListener =
   | "register" | "iceCandidate" | "checkResults" | "checkFailed"
-  | "offer" | "answer" | "answerDelivered" | "tunnelFailed";
+  | "offer" | "answer" | "answerDelivered" | "tunnelFailed" | "tunnelOpen";
 type BridgeCtx = DOBridgeContext<WebSocket, RoomListener>;
 
 const MACHINES_KEY = "machines";
@@ -25,6 +26,10 @@ const PEERS_KEY = "peers";
 // The machine every tunnel ends at - ICE candidates are only relayed to or
 // from it.
 const TUNNEL_HOST_KEY = "tunnel-host";
+// Every tunnel (TunnelPair), and which of its ends have reported it open:
+// one key per end, "tunnel-open:<from>><to>".
+const TUNNEL_PAIRS_KEY = "tunnel-pairs";
+const TUNNEL_OPEN_PREFIX = "tunnel-open:";
 // One key per machine, so answers arriving together can't overwrite each other.
 const CHECKS_PREFIX = "checks:";
 // How long the room waits, from relay-server's webhook, for every player to
@@ -37,7 +42,8 @@ const MAX_CLOCK_SKEW_MS = 60 * 1000;
 const LOCAL_CHECK_TIMEOUT_MS = 8 * 1000;
 // How long a peer gets to answer each tunnel signalling request.
 const WEBRTC_STEP_TIMEOUT_MS = 20 * 1000;
-// How long WebRTC peers get to finish signalling (SDP/ICE) through the room.
+// How long every tunnel gets to open (signalling, ICE, and both ends
+// reporting tunnel-open) before the room fails.
 const WEBRTC_SIGNALLING_MS = 60 * 1000;
 // The room's own timeout (DO_TIMEOUTS) - what it means depends on the phase.
 const DEADLINE = "deadline";
@@ -59,7 +65,7 @@ const registerCaster = z.object({
   listenPort: z.number().int().min(1).max(65535),
   localAddresses: z.array(z.string().max(64)).max(16),
   localNonce: z.string().min(16).max(128),
-  preferHost: z.boolean(),
+  hostPreference: z.enum(HOST_PREFERENCES),
 }).strict();
 
 const checkResultsCaster = z.record(z.string(), z.object({
@@ -76,8 +82,8 @@ const sdpCaster = z.string().min(1).max(64 * 1024);
 //             give up on stragglers
 // checking  - local-check round sent; each request times out on its own
 // planning  - working out the plan (in progress, never across a hibernation)
-// relaying  - WebRTC assigned, signalling the tunnels; deadline = close
-//             everything
+// relaying  - WebRTC assigned, signalling the tunnels; done once both ends
+//             of every tunnel report it open; deadline = fail
 // Once finished or failed, the room deletes everything - a player arriving
 // after that finds no machine list and is turned away.
 type Phase = "waiting" | "checking" | "planning" | "relaying";
@@ -143,6 +149,7 @@ export class RendezvousRoom {
       answer: (value, pair: TunnelPair) => this.onAnswer(pair, value),
       answerDelivered: () => {},
       tunnelFailed: (error: string, pair: TunnelPair) => this.tunnelFailed(pair, error),
+      tunnelOpen: (value, _args, ctx) => this.onTunnelOpen(ctx, value),
     };
   }
 
@@ -167,6 +174,10 @@ export class RendezvousRoom {
     }
     if (url.pathname === "/ws") {
       if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 400 });
+      // A room relay-server never announced, or that already finished:
+      // refused outright, before there's any socket at all.
+      await this.load();
+      if (!this.machines) return new Response("This room isn't open", { status: 404 });
       // The Workers runtime global - only described by workers-types.
       const pair = new (globalThis as unknown as { WebSocketPair: new () => unknown }).WebSocketPair() as { 0: WebSocket, 1: WebSocket };
       await this.acceptPeer(pair[1], roomId, request.headers.get("X-Peer-Ip") ?? "unknown", readConnectAuth(url.searchParams));
@@ -240,9 +251,14 @@ export class RendezvousRoom {
     await this.load();
     if (!this.machines) return;
     await DO_MESSAGE_BRIDGE.deleteSocket(this.bridge(ws));
-    // Tunnelling peers close their sockets once connected; the last one to
-    // go ends the room.
-    if (this.phase === "relaying" && this.sockets().length === 0) await this.finish();
+    if (this.phase !== "relaying") return;
+    // Tunnelling peers close their sockets once their tunnels are open (and
+    // reported). One that leaves before that takes the match with it.
+    const machineId = getInfo(ws)?.machineId;
+    if (machineId && !(await this.reportedAllTunnels(machineId))) {
+      return this.fail("A player disconnected before the peer-to-peer tunnel opened");
+    }
+    if (this.sockets().length === 0) await this.finish();
   }
 
   async setMachines(machines: Array<RoomMachine>): Promise<void> {
@@ -275,8 +291,7 @@ export class RendezvousRoom {
         await this.fail("The other player didn't connect in time");
         return;
       case "relaying":
-        for (const ws of this.sockets()) ws.close(1000, "done");
-        await this.finish();
+        await this.fail("The peer-to-peer tunnel didn't open in time");
         return;
       case "checking":
       case "planning":
@@ -381,22 +396,24 @@ export class RendezvousRoom {
     // WebRTC peers still need to signal through this room; they close their
     // own sockets once connected (or the deadline does).
     const [hostId, host] = tunnelHost;
+    const pairs: Array<TunnelPair> = host.webrtc!.peers.map((clientId) => ({ offerer: clientId, answerer: hostId }));
+    // Every end has to be here to signal its tunnel.
+    if (![hostId, ...host.webrtc!.peers].every((machineId) => registered.has(machineId))) {
+      return this.fail("A player disconnected before the peer-to-peer tunnel could be set up");
+    }
     await this.state.storage.put(TUNNEL_HOST_KEY, hostId);
+    await this.state.storage.put(TUNNEL_PAIRS_KEY, pairs);
     await this.setPhase("relaying");
     await DO_TIMEOUTS.add(this.state.storage, [{ id: DEADLINE, offset: WEBRTC_SIGNALLING_MS, fn: { fnId: DEADLINE } }]);
-    // Only the tunnel's ends take ICE candidates.
+    // Only the tunnel's ends take ICE candidates and report tunnels open.
     for (const machineId of [hostId, ...host.webrtc!.peers]) {
-      const ctx = registered.get(machineId);
-      if (ctx) await DO_MESSAGE_BRIDGE.onEvent(ctx, PATH.iceCandidate, { fnId: "iceCandidate" });
+      const ctx = registered.get(machineId)!;
+      await DO_MESSAGE_BRIDGE.onEvent(ctx, PATH.iceCandidate, { fnId: "iceCandidate" });
+      await DO_MESSAGE_BRIDGE.onEvent(ctx, PATH.tunnelOpen, { fnId: "tunnelOpen" });
     }
-    for (const clientId of host.webrtc!.peers) {
-      const pair: TunnelPair = { offerer: clientId, answerer: hostId };
-      const client = registered.get(clientId);
-      if (!client) {
-        this.tunnelFailed(pair, "The other player disconnected");
-        continue;
-      }
-      await DO_MESSAGE_BRIDGE.sendRequest(client, PATH.getOffer, { peerId: hostId } satisfies GetOfferRequest, {
+    for (const pair of pairs) {
+      const client = registered.get(pair.offerer)!;
+      await DO_MESSAGE_BRIDGE.sendRequest(client, PATH.getOffer, { peerId: pair.answerer } satisfies GetOfferRequest, {
         resolve: { fnId: "offer", args: pair }, reject: { fnId: "tunnelFailed", args: pair }, timeoutMs: WEBRTC_STEP_TIMEOUT_MS,
       });
     }
@@ -429,13 +446,45 @@ export class RendezvousRoom {
     );
   }
 
-  private tunnelFailed(pair: TunnelPair, reason: string): void {
+  // One tunnel failing fails the match: everyone is told, and the room goes.
+  private async tunnelFailed(_pair: TunnelPair, reason: string): Promise<void> {
     if (this.phase !== "relaying") return;
-    const registered = this.registered();
-    for (const machineId of [pair.offerer, pair.answerer]) {
-      const ctx = registered.get(machineId);
-      if (ctx) DO_MESSAGE_BRIDGE.sendEvent(ctx, PATH.error, { message: `Couldn't set up the peer-to-peer tunnel: ${reason}` } satisfies ErrorEvent);
-    }
+    await this.fail(`Couldn't set up the peer-to-peer tunnel: ${reason}`);
+  }
+
+  // One end of a tunnel says it's open. Trusted as said: the room only
+  // needs to know when it can go. Once both ends of every tunnel have
+  // reported, everyone's socket is closed and the room deleted.
+  private async onTunnelOpen(ctx: BridgeCtx, value: unknown): Promise<void> {
+    if (this.phase !== "relaying") return;
+    const peerId = (value as Partial<TunnelOpenEvent> | null)?.peerId;
+    if (typeof peerId !== "string") return;
+    const from = machineOf(ctx);
+    const pairs = (await this.state.storage.get<Array<TunnelPair>>(TUNNEL_PAIRS_KEY)) ?? [];
+    if (!pairs.some((pair) => isEnd(pair, from) && isEnd(pair, peerId) && from !== peerId)) return;
+    await this.state.storage.put(TUNNEL_OPEN_PREFIX + `${from}>${peerId}`, true);
+    if (!(await this.allTunnelsOpen(pairs))) return;
+    for (const ws of this.sockets()) ws.close(1000, "done");
+    await this.finish();
+  }
+
+  private async openReports(): Promise<Set<string>> {
+    const stored = await this.state.storage.list({ prefix: TUNNEL_OPEN_PREFIX });
+    return new Set([...stored.keys()].map((key) => key.slice(TUNNEL_OPEN_PREFIX.length)));
+  }
+
+  private async allTunnelsOpen(pairs: Array<TunnelPair>): Promise<boolean> {
+    const reports = await this.openReports();
+    return pairs.every(({ offerer, answerer }) => reports.has(`${offerer}>${answerer}`) && reports.has(`${answerer}>${offerer}`));
+  }
+
+  // Has machineId reported every one of its tunnels open?
+  private async reportedAllTunnels(machineId: string): Promise<boolean> {
+    const pairs = (await this.state.storage.get<Array<TunnelPair>>(TUNNEL_PAIRS_KEY)) ?? [];
+    const reports = await this.openReports();
+    return pairs
+      .filter((pair) => isEnd(pair, machineId))
+      .every((pair) => reports.has(`${machineId}>${pair.offerer === machineId ? pair.answerer : pair.offerer}`));
   }
 
   // Trickled ICE candidates, relayed between a tunnel's two ends only - every
@@ -479,6 +528,10 @@ export class RendezvousRoom {
 
 function getInfo(ws: WebSocket): SocketInfo | null {
   return ws.deserializeAttachment() as SocketInfo | null;
+}
+
+function isEnd(pair: TunnelPair, machineId: string): boolean {
+  return pair.offerer === machineId || pair.answerer === machineId;
 }
 
 function machineOf(ctx: BridgeCtx): string {
