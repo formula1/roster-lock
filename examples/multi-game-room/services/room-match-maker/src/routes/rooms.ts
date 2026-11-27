@@ -3,11 +3,11 @@ import { Router, json } from "express";
 import { createShaFromJSON } from "@roster-lock/utils";
 import { createRoomBodySchema, joinRoomBodySchema, selectionReadyBodySchema } from "../schema";
 import { verifyUserSignature } from "../utils/auth";
-import { deriveHostAddress, connectionConfigFor } from "../utils/connection";
+import { connectionSetup } from "../utils/connection";
 import { getGame } from "../store/games";
 import * as roomsStore from "../store/rooms";
 import { createRelayRoom } from "../relay-client";
-import { PUBLIC_RELAY_SERVER_URL } from "../globals/env";
+import { GAME_COORDINATOR_TYPE, PUBLIC_RELAY_SERVER_URL } from "../globals/env";
 
 export const router = Router();
 
@@ -26,7 +26,6 @@ router.post("/", json(), async (req, res) => {
     engineSha: body.engineSha,
     gamePluginPackage: body.gamePluginPackage,
     maxPlayers: body.maxPlayers,
-    connection: body.connection,
     machineId: body.creator.machineId,
     publicKey: body.creator.publicKey,
     timestamp: body.timestamp,
@@ -56,33 +55,17 @@ router.post("/", json(), async (req, res) => {
     return;
   }
 
-  if(!game.supportedConnectionModes.includes(body.connection.type)){
+  // The match runs through this deployment's coordinator, so the game has
+  // to be able to connect through it.
+  if(!Object.hasOwn(game.supportedConnectionModes, GAME_COORDINATOR_TYPE)){
+    const supported = Object.keys(game.supportedConnectionModes).join(", ");
     res.status(400).json({
-      error: `"${body.connection.type}" isn't supported by this game (supports: ${game.supportedConnectionModes.join(", ")})`,
+      error: `This game can't connect through this matchmaker's "${GAME_COORDINATOR_TYPE}" coordinator (supports: ${supported})`,
     });
     return;
   }
-  if(body.connection.type === "room"){
-    if(!game.supportedRoomVersions?.includes(body.connection.version)){
-      res.status(400).json({
-        error: `Room version "${body.connection.version}" isn't supported by this game ` +
-          `(supports: ${(game.supportedRoomVersions ?? []).join(", ") || "none"})`,
-      });
-      return;
-    }
-  }
 
-  let hostAddress: string | undefined;
-  if(body.connection.type === "direct-tcp"){
-    try {
-      hostAddress = deriveHostAddress(req);
-    } catch(e){
-      res.status(400).json({ error: (e as Error).message });
-      return;
-    }
-  }
-
-  const room = await roomsStore.createRoom(body, hostAddress);
+  const room = await roomsStore.createRoom(body);
   res.status(201).json(room);
 });
 
@@ -103,13 +86,9 @@ router.get("/:roomId", (req, res) => {
   res.json(room);
 });
 
-// Per-viewer connection resolution - a room stores one creator-supplied
-// connection setup, but the creator (always host) and every other
-// participant (always client) need different ConnectionConfig values out of
-// it, so this can't just be a field on the room detail response above.
-// Signed the same way join/selection-ready are, so a non-participant can't
-// probe another participant's resolved connection details (notably the
-// host's real IP for direct-tcp) just by knowing their public key.
+// The room's ConnectionSetup - this deployment's game coordinator, the same
+// for every participant. Signed the same way join/selection-ready are, so
+// only a participant learns where the match connects.
 router.get("/:roomId/connection", async (req, res) => {
   const publicKey = req.query.publicKey;
   const signature = req.query.signature;
@@ -140,11 +119,7 @@ router.get("/:roomId/connection", async (req, res) => {
     return;
   }
 
-  try {
-    res.json({ connectionConfig: connectionConfigFor(room, publicKey) });
-  } catch(e){
-    res.status(409).json({ error: (e as Error).message });
-  }
+  res.json({ connectionConfig: connectionSetup() });
 });
 
 // Join Game

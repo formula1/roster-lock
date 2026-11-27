@@ -3,7 +3,8 @@
 Drives `@roster-lock/game-launcher-ikemen-go` all the way through match-agent:
 login, create/join a room, make a selection, sync + download over the relay,
 and **launch two real Ikemen GO windows** on your machine, one connecting to
-the other over direct-tcp via a small rendezvous coordinator.
+the other over direct-tcp via the direct-IP coordinator
+(`@roster-lock/direct-ip-coordinator-server`, run locally with wrangler).
 
 This is an interactive test, not a headless/CI-safe one - it needs a real
 Ikemen GO install and a display to actually show the two game windows.
@@ -34,21 +35,21 @@ This will:
 4. Register titled-room as a matchmaker and direct-ip-coordinator as a game
    coordinator with relay-room's admin API. titled-room itself has no admin
    API of its own - it only ever offers ikemen-go, so which game launcher
-   it allows and its coordinator address are hardcoded/env-configured (see
+   it allows and its coordinator URL are hardcoded/env-configured (see
    `examples/mugen/services/titled-room/src/game-launchers.ts` and
    `services/env-vars/internal-urls.env`'s `GAME_COORDINATOR_ID`/
-   `IKEMEN_COORDINATOR_TCP_HOST`/`IKEMEN_COORDINATOR_TCP_PORT`).
+   `IKEMEN_COORDINATOR_TYPE`/`IKEMEN_COORDINATOR_URL`).
 5. Register and log in two simulated players against auth-naive, create/join
    a room on titled-room, make a random selection each (matching
    `roster-locks/mugen-simul.roster-lock.json`'s selection config), and mark
    ready.
 6. Start the room once both are ready, sync selections and download the real
    MUGEN pieces (`pieces/`) over the relay for both players.
-7. Call match-agent's `startGame` for both - one as direct-tcp host, one as
-   client - each spawning a real `Ikemen_GO` process, **each from its own
-   temp copy of your `--binary-location` install** (see below), one right
-   after the other. The client blocks on direct-ip-coordinator until the host
-   is confirmed listening before it connects (see
+7. Call match-agent's `startGame` for both - the host as the preferred host -
+   each spawning a real `Ikemen_GO` process, **each from its own temp copy of
+   your `--binary-location` install** (see below). Both starts negotiate with
+   direct-ip-coordinator, which only answers once both players have
+   registered; on one computer it has them connect over localhost (see
    `plugins/game-launcher/shared/direct-ip-coordinator`).
 
 ### Why each player gets its own copy of the install

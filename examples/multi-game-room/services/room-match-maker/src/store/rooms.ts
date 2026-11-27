@@ -1,7 +1,7 @@
 
 import { randomUUID } from "node:crypto";
 import { createShaFromJSON } from "@roster-lock/utils";
-import { CreateRoomBody, ConnectionSetup } from "../schema";
+import { CreateRoomBody } from "../schema";
 
 export type RoomPlayer = {
   machineId: string,
@@ -21,16 +21,6 @@ export type RoomEntry = {
   engineSha: string,
   gamePluginPackage: string,
   maxPlayers: number,
-  // Raw creator input - not a per-viewer ConnectionConfig. The room creator
-  // is always the host (see general-plan.md); who's "host" vs "client" and,
-  // for direct-tcp, the host's resolved address, only get worked out
-  // per-requester in routes/connection.ts, since the creator and every other
-  // participant get a different ConnectionConfig from the same room.
-  connection: ConnectionSetup,
-  // Only set (and only meaningful) when connection.type === "direct-tcp" -
-  // derived from the creator's own request source address at creation time
-  // (see routes/rooms.ts), never trusted from client input.
-  hostAddress?: string,
   gameConfig: unknown,
   creatorMachineId: string,
   creatorPublicKey: string,
@@ -43,10 +33,7 @@ export type RoomEntry = {
 
 const rooms = new Map<string, RoomEntry>();
 
-export async function createRoom(
-  body: CreateRoomBody,
-  hostAddress: string | undefined,
-): Promise<RoomEntry> {
+export async function createRoom(body: CreateRoomBody): Promise<RoomEntry> {
   const rosterConfigHash = await createShaFromJSON(body.rosterConfig);
   const room: RoomEntry = {
     roomId: randomUUID(),
@@ -56,8 +43,6 @@ export async function createRoom(
     engineSha: body.engineSha,
     gamePluginPackage: body.gamePluginPackage,
     maxPlayers: body.maxPlayers,
-    connection: body.connection,
-    hostAddress: body.connection.type === "direct-tcp" ? hostAddress : undefined,
     gameConfig: body.gameConfig,
     creatorMachineId: body.creator.machineId,
     creatorPublicKey: body.creator.publicKey,

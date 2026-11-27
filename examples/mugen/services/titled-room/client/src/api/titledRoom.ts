@@ -75,7 +75,7 @@ export async function leaveRoom(titledRoomUrl: string, token: string, roomId: st
 
 export async function startRoom(
   titledRoomUrl: string, token: string, roomId: string
-): Promise<{ success: true, relayUrl: string, roomId: string, coordinator: { host: string, port: number } | null }> {
+): Promise<{ success: true, relayUrl: string, roomId: string, coordinator: { type: string, url: string } }> {
   const res = await roomFetch(titledRoomUrl, token, "/room/start", { method: "POST", body: JSON.stringify({ roomId }) });
   return res.json();
 }
@@ -113,7 +113,7 @@ export type RoomEvent = (
   | { type: "GAME_IS_STARTING", payload: {} }
   | {
       type: "GAME_HAS_STARTED",
-      payload: { relayUrl: string, roomId: string, coordinator: { host: string, port: number } | null },
+      payload: { relayUrl: string, roomId: string, coordinator: { type: string, url: string } },
     }
   | { type: "ROOM_DESTROYED", payload: {} }
   | { type: "ROOM_FAILED", payload: { reason: string } }

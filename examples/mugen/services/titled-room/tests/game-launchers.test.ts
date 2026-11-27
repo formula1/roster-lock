@@ -76,20 +76,22 @@ describe("assertGameConfigValid", () => {
 });
 
 describe("gameCoordinatorFor", () => {
-  it("returns false when no coordinator env vars are set", async () => {
-    await expect(gameCoordinatorFor(makeEnv(), IKEMEN_PLUGIN_NAME)).resolves.toBe(false);
+  it("throws when no coordinator is configured", async () => {
+    await expect(gameCoordinatorFor(makeEnv(), IKEMEN_PLUGIN_NAME)).rejects.toThrow(/no game coordinator/);
   });
 
   it("returns the configured coordinator when env vars are set", async () => {
-    const env = makeEnv({ GAME_COORDINATOR_ID: "coordinator-1", IKEMEN_COORDINATOR_TCP_HOST: "127.0.0.1", IKEMEN_COORDINATOR_TCP_PORT: "9010" });
+    const env = makeEnv({
+      GAME_COORDINATOR_ID: "coordinator-1", IKEMEN_COORDINATOR_TYPE: "direct-ip", IKEMEN_COORDINATOR_URL: "http://localhost:7446",
+    });
     await expect(gameCoordinatorFor(env, IKEMEN_PLUGIN_NAME)).resolves.toEqual({
-      id: "coordinator-1", address: { host: "127.0.0.1", port: 9010 },
+      id: "coordinator-1", type: "direct-ip", url: "http://localhost:7446",
     });
   });
 
-  it("throws when GAME_COORDINATOR_ID is set but host/port are missing", async () => {
+  it("throws when GAME_COORDINATOR_ID is set but the URL is missing", async () => {
     const env = makeEnv({ GAME_COORDINATOR_ID: "coordinator-1" });
-    await expect(gameCoordinatorFor(env, IKEMEN_PLUGIN_NAME)).rejects.toThrow(/IKEMEN_COORDINATOR_TCP_HOST/);
+    await expect(gameCoordinatorFor(env, IKEMEN_PLUGIN_NAME)).rejects.toThrow(/IKEMEN_COORDINATOR_URL/);
   });
 
   it("throws for a plugin name other than ikemen-go", async () => {

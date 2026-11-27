@@ -28,16 +28,19 @@ export interface Env {
   // filesystem to persist a generated keypair to across restarts.
   MATCHMAKER_PUBLIC_KEY?: string;
   MATCHMAKER_SECRET_KEY?: string;
-  // ikemen-go's game coordinator (rendezvous address for direct-tcp netplay)
-  // - deployment-configured env vars, not admin-managed (see game-launchers.ts's
-  // gameCoordinatorFor). Names match examples/mugen's own
-  // IKEMEN_COORDINATOR_TCP_HOST/PORT (see internal-urls.env) rather than a
-  // separate GAME_COORDINATOR_HOST/PORT pair, since this deployment already
-  // has those. Unset entirely means "no coordinator" (false); setting
-  // GAME_COORDINATOR_ID requires both HOST and PORT too.
+  // ikemen-go's game coordinator (a direct-IP coordinator,
+  // @roster-lock/direct-ip-coordinator-server) - deployment-configured env
+  // vars, not admin-managed (see game-launchers.ts's gameCoordinatorFor).
+  // GAME_COORDINATOR_ID is its relay-server registration;
+  // IKEMEN_COORDINATOR_TYPE which kind it is (one of ikemen-go's
+  // supportedConnectionModes, e.g. "direct-ip") - the matchmaker's choice,
+  // so a deployment can run, say, a ranked one through a different
+  // coordinator; IKEMEN_COORDINATOR_URL the URL players' match-agents
+  // connect to. All required - without them rooms can't be created (see
+  // gameCoordinatorFor).
   GAME_COORDINATOR_ID?: string;
-  IKEMEN_COORDINATOR_TCP_HOST?: string;
-  IKEMEN_COORDINATOR_TCP_PORT?: string;
+  IKEMEN_COORDINATOR_TYPE?: string;
+  IKEMEN_COORDINATOR_URL?: string;
 }
 
 // Opaque login-identity string handed back by whichever auth backend a

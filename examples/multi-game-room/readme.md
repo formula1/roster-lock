@@ -16,15 +16,18 @@ may move into `core/` once the design settles. Design notes live in
   `GET /rooms`, `GET /rooms/:id`, `GET /rooms/:id/connection`,
   `POST /rooms/:id/join`, `POST /rooms/:id/selection-ready` - each signed the
   same way `examples/full-local/services/matchmaking` signs its requests.
-  `GET /rooms/:id/connection` exists because a room only stores one
-  creator-supplied connection setup, but the creator (always host) and every
-  other participant (always client) need a *different* `ConnectionConfig`
-  resolved from it - see `src/utils/connection.ts`.
+  `GET /rooms/:id/connection` hands a participant the room's
+  `ConnectionSetup` for match-agent: this deployment's game coordinator
+  (`GAME_COORDINATOR_TYPE` + `GAME_COORDINATOR_URL`). The coordinator - not
+  this matchmaker - decides who hosts; a room can only be created for a game
+  whose `supportedConnectionModes` includes that coordinator type - see
+  `src/utils/connection.ts`.
 - **`@roster-lock/game-launcher-ikemen-go`** (`plugins/game-launcher/ikemen-go`) -
   the plugin this registry points rooms at for Ikemen. Not part of this
   package, but the two are meant to be exercised together.
 - **relay room + game coordinator** - intentionally *not* duplicated here.
-  Point `RELAY_SERVER_URL`/`GAME_COORDINATOR_ID` at the ones already stood up
+  Point `RELAY_SERVER_URL`/`GAME_COORDINATOR_ID`/`GAME_COORDINATOR_TYPE`/`GAME_COORDINATOR_URL` (all
+  required) at the ones already stood up
   in `examples/full-local` (or a real deployment) rather than standing up a
   second copy - room-match-maker only needs to register itself as a
   matchmaker against an existing Relay Room service, the same way
@@ -40,13 +43,15 @@ player's own machine. The last mile is a client-side responsibility, mirroring
 
 1. Create/join/ready-up against room-match-maker (this package). Once
    `selection-ready` reports `allReady`, the room carries `{ relay: { roomId, url } }`.
-2. Fetch `GET /rooms/:id/connection` (signed) to get *this* machine's own
-   `ConnectionConfig` - host or client, resolved server-side.
+2. Fetch `GET /rooms/:id/connection` (signed) to get the room's
+   `ConnectionSetup` - which coordinator, and where.
 3. Run the existing relay+download flow against the relay room (unchanged -
    same `@roster-lock/ts-client` sync-download used by every other example)
    to get a `RosterLockV1SyncDLResult`.
 4. Call `pluginManager.gameLauncher.startGame("ikemen-go", binaryLocation,
-   connectionConfig, args)`, where `args` (`StartGameArgs`) is built from the
+   target, connectionSetup, args)` - the plugin connects through the
+   coordinator with this machine's own settings for it - where `args`
+   (`StartGameArgs`) is built from the
    relay room id, this machine's identity/keys, the room's player list,
    the sync-download result, the roster config, local match-agent connection
    info, and the room's shared `gameConfig` (team mode, round time, etc).
@@ -58,11 +63,6 @@ exist so far.
 
 ## Known gaps
 
-- **`room` connection mode has no bridge.** `ikemen-go` only claims
-  `direct-tcp` in `supportedConnectionModes` - `room` needs something that
-  tunnels Ikemen's TCP connection over the room's real transport (WebRTC data
-  channel / websocket / whatever a given Room Algorithm turns out to be), and
-  that doesn't exist yet. See that plugin's readme.
 - **No docker-compose wiring yet** for `room-match-maker` (unlike
   `examples/full-local`'s services, which each have a `Dockerfile` + compose
   entry). `env-vars/room-match-maker.env` exists but isn't wired into a

@@ -45,5 +45,5 @@ PUBLIC_RELAY_SERVER_URL = "http://localhost:8788"
 # relay-server's matchmakers table before /room/start will succeed.
 
 # ikemen-go's game coordinator - see game-launchers.ts's gameCoordinatorFor.
-# Unset entirely (the default here) means "no coordinator"; a deployment that
-# needs one sets all three (see examples/mugen's internal-urls.env).
+# Required: set GAME_COORDINATOR_ID, IKEMEN_COORDINATOR_TYPE and IKEMEN_COORDINATOR_URL (see
+# examples/mugen's internal-urls.env) - without them rooms can't be created.

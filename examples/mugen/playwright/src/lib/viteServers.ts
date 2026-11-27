@@ -29,9 +29,8 @@ export async function startViteServer(
 // player's saved URL would.
 export const MATCHMAKER_URL_STORAGE_KEY = "match-agent-client:matchmaker-url";
 export const TITLED_ROOM_CLIENT_URL = `http://localhost:${TITLED_ROOM_CLIENT_PORT}`;
-// titled-room uses the old TCP coordinator, not the website's
-// direct-ip-game-coordinator, so there's no network-check service for the
-// pre-matchmaking check - an empty URL turns it off.
+// titled-room doesn't use the pre-matchmaking network check (it never asks
+// for a network report), so it's turned off - an empty URL.
 export const NETWORK_CHECK_URL_STORAGE_KEY = "match-agent-client:network-check-url";
 export async function seedMatchmakerUrl(page: { addInitScript: (fn: (arg: [string, string, string]) => void, arg: [string, string, string]) => Promise<unknown> }): Promise<void> {
   await page.addInitScript(([key, url, checkKey]) => {

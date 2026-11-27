@@ -66,22 +66,23 @@ export async function assertGameConfigValid(
   }
 }
 
-// The address a client should connect to once the room starts (see
-// docs/v2/ikemen-go/game-coordinator.md: the client learns this the same way
-// it learns relayUrl, via the /room/start response/broadcast). Deployment-
-// configured (env vars), not admin-managed - see wrangler.toml/Dockerfile.
-export type GameCoordinatorConfig = { id: string, address: { host: string, port: number } };
+// The coordinator every player's match-agent connects to once the room
+// starts - learned the same way as relayUrl, via the /room/start
+// response/broadcast. Deployment-configured (env vars), not admin-managed -
+// see wrangler.toml/Dockerfile.
+export type GameCoordinatorConfig = { id: string, type: string, url: string };
 
-export async function gameCoordinatorFor(env: Env, pluginName: string): Promise<GameCoordinatorConfig | false> {
+// Mandatory: ikemen-go plays over direct-tcp, and direct-tcp always goes
+// through a coordinator - a deployment without one can't run a match, so it
+// fails here (room creation) rather than once a match starts.
+export async function gameCoordinatorFor(env: Env, pluginName: string): Promise<GameCoordinatorConfig> {
   if (pluginName !== IKEMEN_PLUGIN_NAME) {
     throw new Error(`No game-launcher config for "${pluginName}"`);
   }
-  if (!env.GAME_COORDINATOR_ID) return false;
-  if (!env.IKEMEN_COORDINATOR_TCP_HOST || !env.IKEMEN_COORDINATOR_TCP_PORT) {
-    throw new Error("GAME_COORDINATOR_ID is set but IKEMEN_COORDINATOR_TCP_HOST/IKEMEN_COORDINATOR_TCP_PORT are missing");
+  if (!env.GAME_COORDINATOR_ID || !env.IKEMEN_COORDINATOR_TYPE || !env.IKEMEN_COORDINATOR_URL) {
+    throw new Error(
+      "This deployment has no game coordinator: set GAME_COORDINATOR_ID, IKEMEN_COORDINATOR_TYPE and IKEMEN_COORDINATOR_URL"
+    );
   }
-  return {
-    id: env.GAME_COORDINATOR_ID,
-    address: { host: env.IKEMEN_COORDINATOR_TCP_HOST, port: Number(env.IKEMEN_COORDINATOR_TCP_PORT) },
-  };
+  return { id: env.GAME_COORDINATOR_ID, type: env.IKEMEN_COORDINATOR_TYPE, url: env.IKEMEN_COORDINATOR_URL };
 }

@@ -125,10 +125,6 @@ async function runPlayers(matchAgentUrl: string, hostBinaryLocation: string, cli
   const authServiceUrl = requireEnv(env, "PUBLIC_AUTH_SERVICE_URL");
   const titledRoomUrl = requireEnv(env, "PUBLIC_TITLED_ROOM_URL");
   const publicRelayServerUrl = requireEnv(env, "PUBLIC_RELAY_SERVER_URL");
-  const coordinator = {
-    host: requireEnv(env, "IKEMEN_COORDINATOR_TCP_HOST"),
-    port: Number(requireEnv(env, "IKEMEN_COORDINATOR_TCP_PORT")),
-  };
 
   const rosterConfig = JSON.parse(readFileSync(ROSTER_LOCK_PATH, "utf-8")) as RosterLockV1Config;
   // teamMode/roundTime/rounds are all schema-required (see ikemen-go's gameConfigSchema.ts) -
@@ -168,27 +164,31 @@ async function runPlayers(matchAgentUrl: string, hostBinaryLocation: string, cli
     player.relayAndDownload(client, relay, rosterConfig, clientSelection, MATCH_AGENT_CONFIG.authCode, matchAgentUrl),
   ]);
 
-  if(!started.coordinator){
-    throw new Error("titled-room didn't return a coordinator address - check GAME_COORDINATOR_ID/IKEMEN_COORDINATOR_TCP_HOST/PORT in internal-urls.env");
-  }
-
   console.log("Launching Ikemen GO for both players...");
-  // Sequential, not Promise.all: binaryLocation is a match-agent-wide
-  // setting (both simulated players share one match-agent), so each
-  // player's own copy of the install needs to be in place before *that
-  // player's* startGameLauncher call reads it - racing the two
-  // setGameLauncherSettings writes against each other would make one player
-  // launch from the wrong (or the other player's) copy.
-  await setGameLauncherSettings(matchAgentUrl, MATCH_AGENT_CONFIG.authCode, IKEMEN_PLUGIN_NAME, { binaryLocation: hostBinaryLocation });
-  await player.launchIkemen(
-    matchAgentUrl, MATCH_AGENT_CONFIG.authCode, host, "host", IKEMEN_PORT, started.coordinator,
+  // Overlapping, not one after the other: each start negotiates with the
+  // coordinator, which only answers once both players have registered, so
+  // the host's start can't finish before the client's has begun.
+  // Settings are match-agent-wide (both simulated players share one
+  // match-agent), and match-agent reads them as a start request arrives,
+  // before negotiating - so set the host's (its own install copy, and
+  // "Likes Hosting" so the coordinator picks it), start the host, give
+  // match-agent a moment to read them, then switch to the client's.
+  const settingsFor = (binaryLocation: string, hostPreference: string) => ({
+    binaryLocation,
+    connectionArgs: { [started.coordinator.type]: { hostPort: IKEMEN_PORT, hostPreference } },
+  });
+  await setGameLauncherSettings(matchAgentUrl, MATCH_AGENT_CONFIG.authCode, IKEMEN_PLUGIN_NAME, settingsFor(hostBinaryLocation, "Likes Hosting"));
+  const hostLaunch = player.launchIkemen(
+    matchAgentUrl, MATCH_AGENT_CONFIG.authCode, host, "host", started.coordinator,
     hostSync.users, hostSync.downloadResult, rosterConfig, gameConfig, started.roomId,
   );
-  await setGameLauncherSettings(matchAgentUrl, MATCH_AGENT_CONFIG.authCode, IKEMEN_PLUGIN_NAME, { binaryLocation: clientBinaryLocation });
-  await player.launchIkemen(
-    matchAgentUrl, MATCH_AGENT_CONFIG.authCode, client, "client", IKEMEN_PORT, started.coordinator,
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  await setGameLauncherSettings(matchAgentUrl, MATCH_AGENT_CONFIG.authCode, IKEMEN_PLUGIN_NAME, settingsFor(clientBinaryLocation, "Willing to Host"));
+  const clientLaunch = player.launchIkemen(
+    matchAgentUrl, MATCH_AGENT_CONFIG.authCode, client, "client", started.coordinator,
     clientSync.users, clientSync.downloadResult, rosterConfig, gameConfig, started.roomId,
   );
+  await Promise.all([hostLaunch, clientLaunch]);
 }
 
 function requireEnv(env: Record<string, string>, name: string): string {

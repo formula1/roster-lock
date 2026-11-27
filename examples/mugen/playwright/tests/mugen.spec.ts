@@ -259,10 +259,9 @@ async function downloadAndStartGame(page: Page): Promise<void> {
 
   // No click needed - the match run starts the game itself as soon as the
   // real tar download over the relay finishes, then hides its lightbox
-  // behind a "Match in progress" bar. Generous timeout: the direct-tcp
-  // *client* party blocks server-side on the coordinator until the host
-  // confirms listening (see examples/mugen/README.md), on top of the
-  // download itself.
+  // behind a "Match in progress" bar. Generous timeout: each player's start
+  // negotiates with the coordinator until both have registered (see
+  // examples/mugen/README.md), on top of the download itself.
   await expect(page.locator(".match-run-bar")).toContainText("Match in progress", { timeout: 5 * 60 * 1000 });
   await page.getByRole("link", { name: "Games" }).click();
   await expect(page.getByRole("heading", { name: "Games" })).toBeVisible({ timeout: 15_000 });

@@ -23,7 +23,7 @@ export function dockerComposeDown(){
  * only one it'll ever offer now that this service lives at
  * examples/mugen/services/titled-room) and its coordinator address are
  * hardcoded/env-configured (see titled-room's own game-launchers.ts and
- * internal-urls.env's GAME_COORDINATOR_ID/IKEMEN_COORDINATOR_TCP_HOST/PORT).
+ * internal-urls.env's GAME_COORDINATOR_ID/IKEMEN_COORDINATOR_URL).
  */
 export async function setupServers(){
   const env = loadEnvVars(ENV_VARS_DIR);

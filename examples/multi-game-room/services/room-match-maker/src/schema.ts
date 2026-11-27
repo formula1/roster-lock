@@ -1,32 +1,25 @@
 
-import { z, ZodType } from "zod";
-import { ConnectionMode } from "@roster-lock/types";
+import { z } from "zod";
 
-export const connectionModeSchema: ZodType<ConnectionMode> = z.enum(["direct-tcp", "room", "internal"]);
-
-// What a room creator supplies at creation time - notably narrower than the
-// full ConnectionConfig a participant eventually gets handed:
-// - direct-tcp only takes a port. The creator is always the host (see
-//   general-plan.md), so `party`/`ipAddress` don't need to come from them -
-//   the server fills in "host" for the creator and "client" + a
-//   server-derived ipAddress (never client-supplied, see connection.ts) for
-//   everyone else, per-viewer, in routes/rooms.ts's connection resolution.
-export const connectionSetupSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("direct-tcp"), port: z.number().int().min(1).max(65535) }).strict(),
-  z.object({
-    type: z.literal("room"), version: z.string().min(1), url: z.url(),
-  }).strict(),
-  z.object({ type: z.literal("internal") }).strict(),
-]);
-export type ConnectionSetup = z.infer<typeof connectionSetupSchema>;
+// One of a game launcher's connection modes (core/types' ConnectionModeOption),
+// as its admin's match-agent reported it. userArgs are each player's own
+// settings - this registry only needs to know which coordinators a game
+// supports.
+const connectionModeSchema = z.object({
+  title: z.string(),
+  description: z.string(),
+  userArgs: z.unknown(),
+  defaultArgs: z.unknown(),
+}).strict();
 
 export const addGameBodySchema = z.object({
   engineSha: z.string().min(1),
   gamePluginPackage: z.string().min(1),
   gamePluginVersion: z.string().min(1),
-  supportedConnectionModes: z.array(connectionModeSchema).min(1),
-  // Only meaningful if "room" is one of supportedConnectionModes.
-  supportedRoomVersions: z.array(z.string().min(1)).optional(),
+  // By coordinator type - a room can only use this deployment's coordinator
+  // if it's listed here.
+  supportedConnectionModes: z.record(z.string().min(1), connectionModeSchema)
+    .refine((modes) => Object.keys(modes).length > 0, "needs at least one connection mode"),
   // Set even when empty ({}) - see GameLauncherPlugin.gameConfigSchema.
   gameConfigSchema: z.unknown(),
   publicInfo: z.object({
@@ -53,7 +46,6 @@ export const createRoomBodySchema = z.object({
   // the lower bound; enforcing the upper bound needs a selection-config-aware
   // check that isn't wired up yet (see general-plan.md).
   maxPlayers: z.number().int().min(2),
-  connection: connectionSetupSchema,
   gameConfig: z.unknown(),
   creator: identitySchema,
   timestamp: z.number(),
