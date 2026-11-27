@@ -23,9 +23,8 @@ export interface Env {
   // This matchmaker's own signing identity, used to prove create-room calls
   // to the relay server come from a legitimate, admin-registered matchmaker
   // (see core/relay-server's matchmakers table). Provisioned as Worker
-  // secrets (`wrangler secret put`), not generated-and-persisted-to-disk like
-  // examples/multi-game-room's Node-based equivalent - Workers has no local
-  // filesystem to persist a generated keypair to across restarts.
+  // secrets (`wrangler secret put`), not generated-and-persisted-to-disk -
+  // Workers has no local filesystem to persist a generated keypair to across restarts.
   MATCHMAKER_PUBLIC_KEY?: string;
   MATCHMAKER_SECRET_KEY?: string;
   // ikemen-go's game coordinator (a direct-IP coordinator,

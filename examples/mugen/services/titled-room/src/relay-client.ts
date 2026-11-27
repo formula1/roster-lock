@@ -4,10 +4,8 @@ import { Env } from "./types";
 
 type PrivateKey = Parameters<typeof SIGNATURE.ASYMMETRIC.createSignature>[0];
 
-// Mirrors examples/multi-game-room/services/room-match-maker/src/relay-client.ts -
-// titled-room is itself just another registered matchmaker client of the
-// Relay Room service (core/relay-server), same integration contract. Unlike
-// that example's Node service, the matchmaker's own signing keypair here is
+// titled-room is a registered matchmaker client of the Relay Room service
+// (core/relay-server). The matchmaker's own signing keypair is
 // deployment-provisioned (Worker secrets), not generated-and-persisted to a
 // local file - Workers has no filesystem to persist a generated keypair to
 // across restarts, and the public half needs to stay stable anyway (it's

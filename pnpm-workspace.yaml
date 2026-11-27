@@ -27,6 +27,5 @@ packages:
   - 'plugins/game-launcher/*'
   - 'plugins/game-launcher/shared/*'
   - 'plugins/game-launcher/shared/direct-ip-coordinator/*'
-  - 'examples/multi-game-room/services/*'
   - 'plugins/untrusted/config/*'
   - 'plugins/untrusted/script/*'

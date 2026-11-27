@@ -1190,37 +1190,6 @@ importers:
         specifier: ^5.0.11
         version: 5.4.21(@types/node@26.2.0)(terser@5.49.0)
 
-  examples/multi-game-room/services/room-match-maker:
-    dependencies:
-      '@roster-lock/types':
-        specifier: workspace:*
-        version: link:../../../../core/types
-      '@roster-lock/utils':
-        specifier: workspace:*
-        version: link:../../../../core/utils
-      cors:
-        specifier: ^2.8.5
-        version: 2.8.6
-      express:
-        specifier: ^4.18.2
-        version: 4.22.2
-      zod:
-        specifier: ^4.3.5
-        version: 4.4.3
-    devDependencies:
-      '@types/cors':
-        specifier: ^2.8.17
-        version: 2.8.19
-      '@types/express':
-        specifier: ^4.17.21
-        version: 4.17.25
-      '@types/node':
-        specifier: ^20.11.0
-        version: 20.19.43
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-
   examples/services/auth-naive:
     dependencies:
       '@roster-lock/types':
