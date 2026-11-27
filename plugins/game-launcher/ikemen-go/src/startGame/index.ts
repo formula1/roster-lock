@@ -3,25 +3,43 @@ import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { openSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { buildIkemenArgs, IkemenGameConfig } from "./buildArgs";
+import { buildIkemenArgs, IkemenGameConfig, IkemenNetplay } from "./buildArgs";
 import { toProcessHandle } from "./processHandle";
 import { resolveIkemenBinary } from "../binaryLocation";
 import { resolveOfficialTeamMode } from "../selectionValidation";
 import { resolveGameEndedResult } from "./gameResult";
+import { connectDirectIp } from "@roster-lock/direct-ip-coordinator";
 
 export { IkemenGameConfig };
 
 export const startGame: GameLauncherPlugin<IkemenGameConfig>["startGame"] = async(
   binaryLocation, target, connectionConfig, args
 )=>{
-  // Resolving a direct-tcp room's addresses (coordinator handshake, NAT/LAN
-  // preference, etc.) is match-agent's job (plugin-runtime's
-  // GameLauncher.startGame), not this plugin's - by the time startGame is
-  // called, connectionConfig.hostIp (client) is already the address to dial,
-  // and a host has nothing left to resolve at all.
   const officialTeamMode = await resolveOfficialTeamMode(args.rosterConfig);
   const resolvedPath = resolveIkemenBinary(binaryLocation, target);
 
+  // Ikemen netplays over plain TCP, so the players connect through the
+  // direct-IP coordinator (the only connection mode this plugin lists): it
+  // decides who hosts and what everyone else dials - localhost, a LAN
+  // address, the host's public address, or this machine's end of a
+  // peer-to-peer tunnel. Whatever it opened stays open until the game exits.
+  const connection = await connectDirectIp(connectionConfig, args);
+  const netplay: IkemenNetplay = connection.party === "host"
+    ? { party: "host", port: connection.port }
+    : { party: "client", hostIp: connection.hostIp, port: connection.port };
+  const closeConnection = () => { connection.close().catch(() => {}); };
+  try {
+    return spawnIkemen(resolvedPath, netplay, args, officialTeamMode, closeConnection);
+  } catch(e){
+    closeConnection();
+    throw e;
+  }
+}
+
+function spawnIkemen(
+  resolvedPath: string, netplay: IkemenNetplay, args: Parameters<typeof startGame>[3],
+  officialTeamMode: Awaited<ReturnType<typeof resolveOfficialTeamMode>>, closeConnection: () => void,
+){
   // Ikemen resolves data/, external/ and save/ relative to the working
   // directory, not to its own executable - on Linux it only chdirs for
   // Android and macOS app bundles (src/main.go, src/system.go). Without this
@@ -45,7 +63,7 @@ export const startGame: GameLauncherPlugin<IkemenGameConfig>["startGame"] = asyn
   // Ikemen's own -log end-of-match result dump (WinSide etc.), read back
   // below once the process exits to report a result via args.gameEnded.
   const logFile = join(runDir, "result-log.txt");
-  const cliArgs = buildIkemenArgs(connectionConfig, args, officialTeamMode, logFile);
+  const cliArgs = buildIkemenArgs(netplay, args, officialTeamMode, logFile);
   const child = spawn(resolvedPath, cliArgs, {
     cwd,
     detached: true,
@@ -56,6 +74,8 @@ export const startGame: GameLauncherPlugin<IkemenGameConfig>["startGame"] = asyn
   child.unref();
 
   const handle = toProcessHandle(child);
+  handle.onExit(closeConnection);
+  handle.onCrash(closeConnection);
   handle.onExit(async ()=>{
     try {
       const result = await resolveGameEndedResult(logFile, args);

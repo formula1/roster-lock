@@ -7,6 +7,7 @@ import { validateBinaryLocation } from "./validateBinaryLocation";
 import { gameConfigSchema } from "./gameConfigSchema";
 import { validateGameConfig } from "./selectionValidation";
 import { getPreview, useDefaultPreview } from "./preview";
+import { DIRECT_IP_COORDINATOR, directIpConnectionMode } from "@roster-lock/direct-ip-coordinator";
 
 const IkemenGo: GameLauncherPlugin<IkemenGameConfig> = {
   name: "ikemen-go",
@@ -14,9 +15,10 @@ const IkemenGo: GameLauncherPlugin<IkemenGameConfig> = {
     title: "Ikemen GO",
     description: "Launches Ikemen GO straight into a match via its Quick-VS command line, skipping its own menus and select screen.",
   },
-  // "room"/"internal" aren't handled by startGame yet - only claim modes
-  // that actually work today. See this package's readme.
-  supportedConnectionModes: ["direct-tcp"],
+  // Ikemen netplays over plain TCP: players connect through the direct-IP
+  // coordinator (see startGame). Its settings (hosting port, hosting
+  // preference) are each player's own.
+  supportedConnectionModes: { [DIRECT_IP_COORDINATOR]: directIpConnectionMode },
   // Ikemen GO publishes 64-bit builds for Windows, Linux and macOS (both
   // Intel and Apple Silicon) - see docs/v2/binary-location.md. No 32-bit
   // entries: the Go toolchain build it ships from doesn't produce them.

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import {
-  ConnectionConfig, StartGameArgs, PieceType, PieceId, PlayerId, PersonalSelection
+  StartGameArgs, PieceType, PieceId, PlayerId, PersonalSelection
 } from "@roster-lock/types";
 import {
   CHARACTER_PIECE_TYPE, STAGE_PIECE_TYPE, DEF_NAME_VARIABLE, MAX_CHARACTERS_PER_SIDE
@@ -10,6 +10,12 @@ import {
 } from "../selectionValidation";
 
 export { IkemenGameConfig };
+
+// This machine's side of the netplay connection, as the coordinator decided
+// it (see startGame): host listens on port; client dials hostIp:port.
+export type IkemenNetplay =
+  | { party: "host", port: number }
+  | { party: "client", hostIp: string, port: number };
 
 // Ikemen's TeamMode enum (src/system.go - TM_Single/TM_Simul/TM_Turns/TM_Tag).
 // -tmode1/-tmode2 are read with Lua's tonumber() (external/script/main.lua), so
@@ -51,15 +57,11 @@ export function sortedPlayerIds(args: StartGameArgs<IkemenGameConfig>): Array<Pl
 }
 
 export function buildIkemenArgs(
-  connectionConfig: ConnectionConfig,
+  netplay: IkemenNetplay,
   args: StartGameArgs<IkemenGameConfig>,
   officialTeamMode: IkemenTeamMode | undefined,
   logPath: string,
 ): Array<string> {
-  if(connectionConfig.type !== "direct-tcp"){
-    throw new Error(`ikemen-go doesn't support connection type "${connectionConfig.type}" yet`);
-  }
-
   const gameConfig = (args.gameConfig ?? {}) as Partial<IkemenGameConfig>;
   // gameConfig arrives as loosely-typed JSON (never schema-validated at this layer - see
   // selectionValidation.ts's validateGameConfig for the call that does), so even though
@@ -149,11 +151,11 @@ export function buildIkemenArgs(
   // -ip starts instantly and takes local input for both characters, while
   // its supposed client sits waiting for a connection that's never coming
   // because nothing is actually listening).
-  cliArgs.push("-setport", String(connectionConfig.port));
-  if(connectionConfig.party === "host"){
+  cliArgs.push("-setport", String(netplay.port));
+  if(netplay.party === "host"){
     cliArgs.push("-ip", "");
   } else {
-    cliArgs.push("-ip", connectionConfig.hostIp);
+    cliArgs.push("-ip", netplay.hostIp);
   }
 
   return cliArgs;

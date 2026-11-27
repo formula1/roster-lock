@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { StartGameArgs } from "@roster-lock/types";
 import Headless, { HeadlessGameConfig } from "../src/index";
 
-const CONNECTION = { type: "internal" } as const;
+const CONNECTION = { type: "headless", url: "http://headless.test", userArgs: {} };
 const TARGET = { platform: "linux", arch: "x64" } as const;
 
 function argsFor(gameConfig: Partial<HeadlessGameConfig>, gameEnded = vi.fn()): StartGameArgs<HeadlessGameConfig> {

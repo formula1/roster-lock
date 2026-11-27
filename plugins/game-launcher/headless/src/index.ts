@@ -64,15 +64,26 @@ export function defaultPreviewFor(pieceType: string): PiecePreview {
   };
 }
 
+// The coordinator type this fixture claims - any url will do.
+export const HEADLESS_COORDINATOR = "headless";
+
 const Headless: GameLauncherPlugin<HeadlessGameConfig> = {
   name: "headless",
   publicInfo: {
     title: "Headless (Test Fixture)",
     description: "Reports a configured result immediately (or after a delay), with no real process. Test-only.",
   },
-  // Not meaningful for a fixture that never actually connects to anything -
-  // claims every mode so it never blocks a caller from exercising one.
-  supportedConnectionModes: ["direct-tcp", "room", "internal"],
+  // Never actually connects to anything - one stand-in coordinator type
+  // (HEADLESS_COORDINATOR) so callers can exercise a start without a real
+  // coordinator. Its userArgs take anything.
+  supportedConnectionModes: {
+    [HEADLESS_COORDINATOR]: {
+      title: "None (test fixture)",
+      description: "Connects to nothing - the result is reported without any other player.",
+      userArgs: { type: "object" },
+      defaultArgs: {},
+    },
+  },
   supportedPlatforms: [
     { platform: "win32", arch: "x64" },
     { platform: "linux", arch: "x64" },
