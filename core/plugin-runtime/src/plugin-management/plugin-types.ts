@@ -1,6 +1,6 @@
 import {
   UntrustedScript, UntrustedConfig, ArchiveHandler, Decompressor, ProtocolHandler, PieceSelectionSortPlugin,
-  AnyGameLauncherPlugin, ConnectionMode,
+  AnyGameLauncherPlugin,
 } from "@roster-lock/types";
 
 export type PluginType = (
@@ -26,8 +26,6 @@ export type PluginTypeMap = {
   "piece-selection-sort": PieceSelectionSortPlugin;
   "game-launcher": AnyGameLauncherPlugin;
 };
-
-const CONNECTION_MODES = new Set<ConnectionMode>(["direct-tcp", "room", "internal"]);
 
 export const PLUGIN_TYPE_VALIDATORS: Record<PluginType, (p: Record<string, unknown>) => boolean> = {
   "dl-protocol": (p) =>{
@@ -79,16 +77,21 @@ export const PLUGIN_TYPE_VALIDATORS: Record<PluginType, (p: Record<string, unkno
     const publicInfo = p.publicInfo as Record<string, unknown>;
     if(typeof publicInfo.title !== "string") throw new Error("\"publicInfo.title\" should be a string");
     if(typeof publicInfo.description !== "string") throw new Error("\"publicInfo.description\" should be a string");
-    if(!isStringArray(p.supportedConnectionModes)) throw new Error("\"supportedConnectionModes\" should be a string[]");
-    for(const mode of p.supportedConnectionModes as Array<string>){
-      if(!CONNECTION_MODES.has(mode as ConnectionMode)){
-        throw new Error(`"supportedConnectionModes" contains unknown mode "${mode}"`);
+    const modes = p.supportedConnectionModes;
+    if(typeof modes !== "object" || modes === null || Array.isArray(modes)){
+      throw new Error("\"supportedConnectionModes\" should be a record of coordinator type to connection mode");
+    }
+    for(const [type, mode] of Object.entries(modes as Record<string, unknown>)){
+      const m = mode as Record<string, unknown> | null;
+      if(typeof m !== "object" || m === null) throw new Error(`"supportedConnectionModes.${type}" should be an object`);
+      if(typeof m.title !== "string") throw new Error(`"supportedConnectionModes.${type}.title" should be a string`);
+      if(typeof m.description !== "string") throw new Error(`"supportedConnectionModes.${type}.description" should be a string`);
+      if(typeof m.userArgs !== "object" || m.userArgs === null){
+        throw new Error(`"supportedConnectionModes.${type}.userArgs" should be a JSON Schema (use {} if it takes none)`);
       }
+      if(!("defaultArgs" in m)) throw new Error(`"supportedConnectionModes.${type}.defaultArgs" should be set`);
     }
     if(typeof p.engineSha !== "string") throw new Error("\"engineSha\" should be a string");
-    if(typeof p.supportedRoomVersions !== "undefined" && !isStringArray(p.supportedRoomVersions)){
-      throw new Error("\"supportedRoomVersions\" should be a string[] when set");
-    }
     if(typeof p.gameConfigSchema === "undefined") throw new Error("\"gameConfigSchema\" should be set (use {} if the game takes no shared config)");
     if(typeof p.localConfigSchema === "undefined") throw new Error("\"localConfigSchema\" should be set (use {} if the game takes no per-machine config)");
     if(typeof p.getLocalVersion !== "function") throw new Error("\"getLocalVersion\" should be a function");

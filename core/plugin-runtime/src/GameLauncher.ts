@@ -1,4 +1,4 @@
-import { SIGNATURE } from "@roster-lock/utils";
+import Ajv from "ajv";
 import { mkdir, writeFile, unlink, readFile, readdir, rm } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import {
@@ -6,12 +6,9 @@ import {
 } from "node:path";
 import { randomUUID } from "node:crypto";
 import {
-  AnyGameLauncherPlugin, ConnectionConfig, ConnectionSetup, StartGameArgs, GameProcessHandle, PlatformTarget,
+  AnyGameLauncherPlugin, ConnectionConfig, ConnectionSetup, CoordinatorType, StartGameArgs, GameProcessHandle, PlatformTarget,
   RosterLockV1Config, PiecePreview,
 } from "@roster-lock/types";
-import {
-  registerAsHost, awaitHostAddress, getLocalNetworkAddresses, negotiateDirectConnection,
-} from "@roster-lock/direct-ip-coordinator";
 import { getPluginModuleByName, getPluginFullOfType } from "./plugin-management";
 import type { PluginManager } from "./PluginHandler";
 
@@ -23,7 +20,6 @@ export type AvailableGameLauncher = {
   version: string,
   publicInfo: AnyGameLauncherPlugin["publicInfo"],
   supportedConnectionModes: AnyGameLauncherPlugin["supportedConnectionModes"],
-  supportedRoomVersions: AnyGameLauncherPlugin["supportedRoomVersions"],
   supportedPlatforms: AnyGameLauncherPlugin["supportedPlatforms"],
   engineSha: AnyGameLauncherPlugin["engineSha"],
   // Room-shared - this is the half that gets submitted to a Room Match Maker's
@@ -31,9 +27,25 @@ export type AvailableGameLauncher = {
   gameConfigSchema: AnyGameLauncherPlugin["gameConfigSchema"],
   // Per-machine - this half never leaves the machine. It's here so a local
   // settings UI can render a form for it (e.g. "where's your Ikemen binary?"),
-  // not for submission to any registry.
+  // not for submission to any registry. Each connection mode's userArgs
+  // (in supportedConnectionModes) is the same kind of per-machine form.
   localConfigSchema: AnyGameLauncherPlugin["localConfigSchema"],
 };
+
+// The start request names a coordinator this plugin doesn't support, or
+// this machine's settings for it don't fit its userArgs schema - the
+// caller's (or the player's) to fix, not a failure to run the game.
+export class ConnectionSetupError extends Error {
+  readonly code = "invalid_connection";
+  constructor(message: string){
+    super(message);
+    this.name = "ConnectionSetupError";
+  }
+}
+
+export function isConnectionSetupError(error: unknown): error is ConnectionSetupError {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "invalid_connection";
+}
 
 // What a caller (e.g. match-agent) supplies to actually start a game -
 // distinct from StartGameArgs (what the plugin itself receives). The caller
@@ -60,6 +72,9 @@ export type StartGameRequest = Omit<StartGameArgs<unknown>, "currentMachine"> & 
 export type GameLauncherLocalSettings = {
   binaryLocation?: string,
   localConfig?: unknown,
+  // This machine's userArgs for each of the plugin's connection modes, by
+  // CoordinatorType - layered over the mode's defaultArgs when a game starts.
+  connectionArgs?: Record<CoordinatorType, unknown>,
 };
 
 // Mirrors GameLauncherPlugin's version functions rather than restating their
@@ -157,7 +172,6 @@ export class GameLauncher implements IGameLauncher {
       version: entry.version,
       publicInfo: module.publicInfo,
       supportedConnectionModes: module.supportedConnectionModes,
-      supportedRoomVersions: module.supportedRoomVersions,
       supportedPlatforms: module.supportedPlatforms,
       engineSha: module.engineSha,
       gameConfigSchema: module.gameConfigSchema,
@@ -280,13 +294,8 @@ export class GameLauncher implements IGameLauncher {
     connectionSetup: ConnectionSetup, request: StartGameRequest
   ): Promise<GameProcessHandle> {
     const plugin = await this.moduleFor(pluginName);
-    const { connectionConfig, closeConnection } = await this.resolveConnectionConfig(connectionSetup, request);
-    const { filePath, cleanup: cleanupKey } = await this.writePrivateKeyFile(pluginName, request.currentMachine.privateKey);
-    // A tunnel (see @roster-lock/direct-ip-coordinator's tunnel.ts) has to
-    // outlive the game's whole connection, so it closes with the game.
-    const cleanup = async ()=>{
-      await Promise.all([cleanupKey(), closeConnection().catch(()=>{})]);
-    };
+    const connectionConfig = await this.resolveConnectionConfig(pluginName, plugin, connectionSetup);
+    const { filePath, cleanup } = await this.writePrivateKeyFile(pluginName, request.currentMachine.privateKey);
 
     const args: StartGameArgs<unknown> = {
       ...request,
@@ -297,6 +306,8 @@ export class GameLauncher implements IGameLauncher {
       },
     };
 
+    // The plugin connects through the coordinator itself (and owns whatever
+    // that leaves open, e.g. a tunnel, until its game exits).
     let handle: GameProcessHandle;
     try {
       handle = await plugin.startGame(this.resolveBinaryLocation(binaryLocation), target, connectionConfig, args);
@@ -316,57 +327,29 @@ export class GameLauncher implements IGameLauncher {
     return handle;
   }
 
-  // A plugin only ever sees a resolved ConnectionConfig - direct-tcp's
-  // rendezvous is a coordinator concern, not something every plugin should
-  // have to reimplement (this is exactly what @roster-lock/direct-ip-coordinator
-  // exists to centralize). "room"/"internal" already are what a plugin needs
-  // as-is, nothing to resolve.
+  // The matchmaker's ConnectionSetup plus this machine's userArgs for that
+  // coordinator: its stored connectionArgs over the mode's defaultArgs,
+  // checked against the mode's userArgs schema.
   private async resolveConnectionConfig(
-    setup: ConnectionSetup, request: StartGameRequest
-  ): Promise<{ connectionConfig: ConnectionConfig, closeConnection: () => Promise<void> }> {
-    const noop = async ()=>{};
-    if(setup.type !== "direct-tcp") return { connectionConfig: setup, closeConnection: noop };
-    const { relayRoomId } = request;
-
-    if(setup.party === "negotiate"){
-      const connection = await negotiateDirectConnection({
-        coordinatorUrl: setup.coordinatorUrl,
-        roomId: relayRoomId,
-        machineId: request.currentMachine.machineId,
-        listenPort: setup.port,
-        localAddresses: getLocalNetworkAddresses(),
-        preferHost: setup.preferHost,
-        // The same per-match key the relay room knows this machine by.
-        sign: (payload)=>SIGNATURE.ASYMMETRIC.createSignature(
-          request.currentMachine.privateKey as Parameters<typeof SIGNATURE.ASYMMETRIC.createSignature>[0], payload
-        ),
-      });
-      return {
-        connectionConfig: connection.party === "host"
-          ? { type: "direct-tcp", party: "host", port: connection.port }
-          : { type: "direct-tcp", party: "client", port: connection.port, hostIp: connection.hostIp },
-        closeConnection: ()=>connection.close(),
-      };
+    pluginName: string, plugin: AnyGameLauncherPlugin, setup: ConnectionSetup,
+  ): Promise<ConnectionConfig> {
+    const mode = Object.hasOwn(plugin.supportedConnectionModes, setup.type)
+      ? plugin.supportedConnectionModes[setup.type] : undefined;
+    if(!mode){
+      const supported = Object.keys(plugin.supportedConnectionModes).join(", ") || "none";
+      throw new ConnectionSetupError(`"${pluginName}" can't connect through a "${setup.type}" coordinator (supports: ${supported})`);
     }
-
-    if(setup.party === "host"){
-      // Best-effort, not awaited: registerAsHost only resolves once the
-      // coordinator has served every expected client and closed the
-      // connection, so awaiting it here would hold up this same startGame
-      // call (and whatever HTTP request is behind it) until the whole
-      // room's clients have connected, not just until the host itself is
-      // ready to run.
-      registerAsHost(setup.coordinator, {
-        roomKey: relayRoomId, listenPort: setup.port, localAddresses: getLocalNetworkAddresses(),
-      }).catch(()=>{});
-      return { connectionConfig: { type: "direct-tcp", party: "host", port: setup.port }, closeConnection: noop };
+    const stored = (await this.getLocalSettings(pluginName)).connectionArgs?.[setup.type];
+    const userArgs = isPlainObject(mode.defaultArgs) && isPlainObject(stored)
+      ? { ...mode.defaultArgs, ...stored }
+      : stored ?? mode.defaultArgs;
+    const validate = new Ajv({ allErrors: true, strict: false }).compile(mode.userArgs);
+    if(!validate(userArgs)){
+      throw new ConnectionSetupError(
+        `This machine's "${mode.title}" settings for "${pluginName}" are invalid: ${new Ajv().errorsText(validate.errors)}`
+      );
     }
-
-    const hostAddress = await awaitHostAddress(setup.coordinator, relayRoomId);
-    return {
-      connectionConfig: { type: "direct-tcp", party: "client", port: setup.port, hostIp: hostAddress.ip },
-      closeConnection: noop,
-    };
+    return { type: setup.type, url: setup.url, userArgs };
   }
 
   private moduleFor(pluginName: string){
@@ -439,4 +422,8 @@ export class GameLauncher implements IGameLauncher {
     };
     return { filePath, cleanup };
   }
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
