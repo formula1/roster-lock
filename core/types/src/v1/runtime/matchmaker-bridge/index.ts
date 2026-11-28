@@ -139,25 +139,18 @@ export type MatchStatusEvent = {
   connectionFailure?: { stage: "coordinator" | "pairing" | "webrtc" },
 };
 
-// getNetworkReport() - what this machine's network allows for direct-TCP
-// games, as the host checked it before opening the matchmaker (a player who
-// can do neither never gets this far). canHost: other players can reach its
-// game port. canUseWebRTC: UDP to STUN works, so a peer-to-peer tunnel can be
-// attempted - symmetricNat true means it will fail against another symmetric
-// NAT. null when no check has run.
-export type NetworkReport = {
-  publicIp: string | null,
-  canHost: boolean,
-  canUseWebRTC: boolean,
-  udpReachable: boolean,
-  symmetricNat: boolean | null,
-  checkedAt: number,
-  // The network-check coordinator's signed TCP result ({ payload, signature })
-  // - what a matchmaker should verify rather than believe canHost. null when
-  // the coordinator doesn't sign.
-  tcpProof: { payload: Record<string, unknown>, signature: string } | null,
-};
-export type GetNetworkReportResponse = NetworkReport | null;
+// testConnection(pluginName, coordinator) - asks the host to run the game
+// launcher's own connection test for that coordinator
+// (ConnectionModeOption["testConnection"]) with this machine's settings for
+// it - e.g. before opening a room, so a player who can't connect is told up
+// front. `coordinator` is the same ConnectionSetup the matchmaker will later
+// put in initiateRelay. `result` is the coordinator's own shape, passed back
+// untouched - the matchmaker picked the coordinator, so it knows how to read
+// it (and whether to verify any proof in it server-side). tested: false when
+// the connection mode has no test. Rejects when the plugin doesn't support
+// that coordinator or this machine's settings for it are invalid.
+export type TestConnectionRequest = { pluginName: string, coordinator: ConnectionSetup };
+export type TestConnectionResponse = { tested: false } | { tested: true, result: unknown };
 
 // trustedResult - host -> guest event: the result the game-launcher plugin
 // itself read from the game (GameLauncherPlugin startGame's gameEnded), so
@@ -184,7 +177,7 @@ export const MATCHMAKER_BRIDGE_PATHS = {
   validateGameConfig: "validateGameConfig",
   ensureLatestGameLauncherBinary: "ensureLatestGameLauncherBinary",
   checkGameLauncherBinary: "checkGameLauncherBinary",
-  getNetworkReport: "getNetworkReport",
+  testConnection: "testConnection",
   initiateRelay: "initiateRelay",
   matchStatus: "matchStatus",
   trustedResult: "trustedResult",

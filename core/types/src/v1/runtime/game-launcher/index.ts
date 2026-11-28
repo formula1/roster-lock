@@ -20,6 +20,14 @@ export type ConnectionModeOption<T = any> = {
   description: string,
   userArgs: AnySchema,
   defaultArgs: T,
+  // Optional: checks whether this machine can connect through the
+  // coordinator at config.url with its own userArgs (e.g. can other players
+  // reach its hosting port) - before a match depends on it. The result is
+  // the coordinator's own shape (JSON-serializable): match-agent passes it
+  // back untouched to whoever asked (a matchmaker, which picked this
+  // coordinator and so knows how to read it). Network knowledge stays with
+  // the coordinator, never with match-agent.
+  testConnection?: (config: ConnectionConfig & { userArgs: T }) => Promise<unknown>,
 };
 
 // Mirrors NodeJS.Platform/NodeJS.Architecture (node_modules/@types/node's
