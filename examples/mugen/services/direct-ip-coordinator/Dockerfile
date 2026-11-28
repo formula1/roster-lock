@@ -20,6 +20,9 @@ WORKDIR /app
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY core/utils/package.json core/utils/tsconfig.json core/utils/
 COPY core/utils/src/ core/utils/src/
+# ROOM_WEBHOOK_KEY (webhook verification)
+COPY core/room-utils/package.json core/room-utils/tsconfig.json core/room-utils/
+COPY core/room-utils/src/ core/room-utils/src/
 COPY plugins/game-launcher/shared/direct-ip-coordinator/types/package.json plugins/game-launcher/shared/direct-ip-coordinator/types/tsconfig.json plugins/game-launcher/shared/direct-ip-coordinator/types/
 COPY plugins/game-launcher/shared/direct-ip-coordinator/types/src/ plugins/game-launcher/shared/direct-ip-coordinator/types/src/
 COPY plugins/game-launcher/shared/direct-ip-coordinator/server/package.json plugins/game-launcher/shared/direct-ip-coordinator/server/
@@ -35,15 +38,15 @@ EXPOSE 80
 # wrangler dev never reads plain process.env, so the vars a deployment sets
 # (docker-compose `env_file:`) are written to `.dev.vars`, wrangler dev's
 # local secrets file:
-#   COORDINATOR_API_KEY -> MATCHMAKER_API_KEY, the key relay-room
-#     signs this coordinator's webhooks with (titled-room hands it to
-#     relay-room in each create-room call)
+#   COORDINATOR_API_KEY - the api key shared with titled-room; relay-room
+#     signs this coordinator's webhooks with per-room keys titled-room
+#     derives from it (relay-room never sees it)
 #   COORDINATOR_SIGNING_KEY (optional) - signs /network-check results
 #   ICE_SERVERS (optional) - overrides wrangler.toml's STUN servers
 # (`true` ends the list so an unset optional var doesn't fail the group.)
 CMD ["sh", "-c", "\
   { \
-    echo \"MATCHMAKER_API_KEY=$COORDINATOR_API_KEY\"; \
+    echo \"COORDINATOR_API_KEY=$COORDINATOR_API_KEY\"; \
     [ -n \"$COORDINATOR_SIGNING_KEY\" ] && echo \"COORDINATOR_SIGNING_KEY=$COORDINATOR_SIGNING_KEY\"; \
     [ -n \"$ICE_SERVERS\" ] && echo \"ICE_SERVERS=$ICE_SERVERS\"; \
     true; \

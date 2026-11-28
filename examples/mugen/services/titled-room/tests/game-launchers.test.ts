@@ -6,7 +6,8 @@ import { IKEMEN_ENGINE_PIECE_DEFINITIONS } from "@roster-lock/game-launcher-ikem
 import {
   assertGameLauncherAllowed, assertGameConfigValid, gameCoordinatorFor, relayCoordinatorFor, IKEMEN_PLUGIN_NAME,
 } from "../src/game-launchers";
-import { ROOM_WEBHOOK_KEY, SIGNATURE } from "@roster-lock/utils";
+import { SIGNATURE } from "@roster-lock/utils";
+import { ROOM_WEBHOOK_KEY } from "@roster-lock/room-utils";
 
 const API_KEY = SIGNATURE.SYMMETRIC.generateKey();
 import { Env } from "../src/types";

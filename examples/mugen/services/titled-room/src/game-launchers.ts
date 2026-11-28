@@ -1,4 +1,5 @@
-import { createShaFromJSON, ROOM_WEBHOOK_KEY, SymmetricSignatureKey } from "@roster-lock/utils";
+import { createShaFromJSON, SymmetricSignatureKey } from "@roster-lock/utils";
+import { ROOM_WEBHOOK_KEY } from "@roster-lock/room-utils";
 import { RosterLockV1Config, RoomCoordinator, RoomMachine } from "@roster-lock/types";
 import { validateGameConfig } from "@roster-lock/game-launcher-ikemen-go/selection-validation";
 import ikemenPackageJson from "@roster-lock/game-launcher-ikemen-go/package.json";

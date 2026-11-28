@@ -27,6 +27,7 @@
   },
   "dependencies": {
     "@roster-lock/game-launcher-ikemen-go": "workspace:*",
+    "@roster-lock/room-utils": "workspace:*",
     "@roster-lock/types": "workspace:*",
     "@roster-lock/utils": "workspace:*",
     "hono": "^4.11.3",

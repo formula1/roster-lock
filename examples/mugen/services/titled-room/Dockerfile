@@ -34,6 +34,9 @@ COPY core/types/package.json core/types/tsconfig.json core/types/
 COPY core/types/src/ core/types/src/
 COPY core/utils/package.json core/utils/tsconfig.json core/utils/
 COPY core/utils/src/ core/utils/src/
+# ROOM_WEBHOOK_KEY (the coordinator's per-room webhook key)
+COPY core/room-utils/package.json core/room-utils/tsconfig.json core/room-utils/
+COPY core/room-utils/src/ core/room-utils/src/
 # ikemen-go's own workspace dependencies, built by its "prepare" too: the
 # zip extractor its getBinary uses and the direct-IP coordinator client
 # (plus its protocol types) its startGame connects through.
