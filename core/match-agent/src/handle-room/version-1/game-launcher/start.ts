@@ -1,20 +1,18 @@
 import { randomUUID } from "node:crypto";
 import z, { ZodType } from "zod";
-import { ConnectionSetup, StartGameArgs } from "@roster-lock/types";
+import { ConnectionSetup, StartGameArgs, isConnectionFailedError } from "@roster-lock/types";
 import { jsonBody, HTTPRequestHandler, HTTPError } from "../../../utils/http-router";
 import { V1Env, TrustedResult } from "../globals/types";
 import { castLockConfig } from "../piece-sort";
 import { requirePluginName, requireBinaryLocation, resolveTarget } from "./shared";
-import { isConnectionFailedError } from "@roster-lock/direct-ip-coordinator";
 import { isConnectionSetupError } from "@roster-lock/plugin-runtime";
 
 // Two failures surfaced with their own codes:
 // - the connection setup doesn't fit this plugin (a coordinator it doesn't
 //   support) or this machine's settings for it are invalid - 400;
-// - connecting the players failed (a plugin connecting through
-//   @roster-lock/direct-ip-coordinator throws its ConnectionFailedError) -
-//   with the stage, so a client can tell "the players' networks couldn't
-//   connect" from any other failure.
+// - connecting the players failed (a plugin throws ConnectionFailedError
+//   from @roster-lock/types) - 502 with the coordinator's stage, so a client
+//   can tell "the players' networks couldn't connect" from any other failure.
 export async function startOrExplain<T>(start: ()=>Promise<T>): Promise<T> {
   try {
     return await start();

@@ -70,6 +70,24 @@ export type ConnectionConfig = ConnectionSetup & {
   userArgs: unknown,
 };
 
+// Thrown from GameLauncherPlugin.startGame when the coordinator couldn't
+// connect the players' machines. `stage` is the coordinator's own name for
+// where it broke (direct-ip-coordinator: "coordinator", "pairing" or
+// "webrtc"), so a matchmaker can tell a player's network problem from a
+// service problem. Checked by `code`, not instanceof: the plugin and its
+// caller may hold different copies of this package.
+export class ConnectionFailedError<Stage extends string = string> extends Error {
+  readonly code = "connection_failed";
+  constructor(message: string, readonly stage: Stage) {
+    super(message);
+    this.name = "ConnectionFailedError";
+  }
+}
+
+export function isConnectionFailedError(error: unknown): error is ConnectionFailedError {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "connection_failed";
+}
+
 export type GameProcessHandle = {
   // Fires when the process this plugin is directly watching exits - not
   // necessarily the same as "the game is over". Some games are started via

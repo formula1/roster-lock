@@ -56,7 +56,6 @@
     "vitest": "^4.1.5"
   },
   "dependencies": {
-    "@roster-lock/direct-ip-coordinator": "workspace:^",
     "@roster-lock/plugin-runtime": "workspace:^",
     "@roster-lock/shared": "workspace:*",
     "@roster-lock/types": "workspace:*",

@@ -58,7 +58,7 @@ export const directIpConnectionMode: ConnectionModeOption<DirectIpUserArgs> = {
 // launcher's startGame: signs in with the match key, and resolves with this
 // machine's role - host (listen on `port`) or client (dial hostIp:port).
 // Call close() once the game exits (it ends a tunnel, if there is one).
-// Rejects with a connection-failed error (isConnectionFailedError) when the
+// Rejects with a ConnectionFailedError (@roster-lock/types) when the
 // players can't be connected.
 export async function connectDirectIp(
   config: ConnectionConfig,

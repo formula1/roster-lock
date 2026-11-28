@@ -17,9 +17,9 @@
 // matchmaker asks (the testConnection bridge request) and hands the report
 // back untouched; checkNetwork is the same check without the mode around it.
 //
-// For match-agent:
-//   isConnectionFailedError(error) - whether connecting the players failed,
-//     and at which stage (error.stage: "coordinator", "pairing" or "webrtc").
+// Connecting the players fails with ConnectionFailedError (@roster-lock/types,
+// checked with its isConnectionFailedError), error.stage one of
+// ConnectionFailureStage: "coordinator", "pairing" or "webrtc".
 //
 // negotiateDirectConnection is connectDirectIp without a game launcher
 // around it. Option and result types: Parameters<typeof fn>[0] and
@@ -28,4 +28,4 @@ export { DIRECT_IP_COORDINATOR, directIpConnectionMode, connectDirectIp } from "
 export { negotiateDirectConnection } from "./negotiate";
 export { checkNetwork } from "./networkCheck";
 export type { NetworkReport, TcpProof } from "./networkCheck";
-export { isConnectionFailedError } from "./errors";
+export type { ConnectionFailureStage } from "./errors";

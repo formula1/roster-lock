@@ -364,9 +364,6 @@ importers:
 
   core/match-agent:
     dependencies:
-      '@roster-lock/direct-ip-coordinator':
-        specifier: workspace:^
-        version: link:../../plugins/game-launcher/shared/direct-ip-coordinator/client
       '@roster-lock/plugin-runtime':
         specifier: workspace:^
         version: link:../plugin-runtime
