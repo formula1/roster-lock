@@ -1,4 +1,4 @@
-import { MessageBridge } from "@roster-lock/utils";
+import { MessageBridge, createKeyedRateGate } from "@roster-lock/utils";
 import { isDeepStrictEqual } from "node:util";
 
 type UserPublicKey = string;
@@ -13,6 +13,11 @@ export function errorMessage(e: unknown): string {
   if (typeof e === "string") return e;
   return "Unknown Error";
 }
+
+// match-agent throttles each piece's progress ticks to one per 250ms; this
+// floor sits a little under that so network jitter doesn't drop well-behaved
+// ticks, while a sender that ignores the throttle can't flood every peer.
+const PROGRESS_MIN_INTERVAL_MS = 200;
 
 const PING_INTERVAL = 1_000;
 // Mirrors relay-server-cf's DEFAULT_USER_TIMEOUT_LENGTH - a ping going
@@ -104,10 +109,22 @@ async function runRoom(users: Array<RoomUser>) {
     }
   }));
 
+  // Tagged with the sender's publicKey here, from the connection it arrived
+  // on, so peers know whose update it is without trusting the sender to say.
+  // Only the repeated ticks are rate-limited - start/finished/failure are
+  // state changes every peer needs to see.
+  const progressGate = createKeyedRateGate(PROGRESS_MIN_INTERVAL_MS);
   for (const user of users) {
     user.bridge.onEvent("download-progress", (data) => {
+      if (typeof data !== "object" || data === null || Array.isArray(data)) return;
+      if (data.type === "download-progress") {
+        const versions = data.pieceVersions ?? {};
+        const key = `${user.publicKey}:${data.pieceType}:${versions.logic}:${versions.media}`;
+        if (!progressGate.allow(key)) return;
+      }
+      const tagged = { ...data, publicKey: user.publicKey };
       for (const otherUser of users) {
-        otherUser.bridge.sendEvent("download-progress", { ...data, user: user.publicKey });
+        otherUser.bridge.sendEvent("download-progress", tagged);
       }
     });
   }
