@@ -12,14 +12,17 @@ import { probeTcp } from "./probe";
 // a worker's entry module - workerd refuses to start on anything else.
 export { RendezvousRoom };
 
-// The direct-IP game coordinator, as a Cloudflare Worker: relay-server's
-// registered Game Coordinator for direct-TCP games (ikemen-go). The client
+// The direct-IP game coordinator, as a Cloudflare Worker: a Game Coordinator
+// for direct-TCP games (ikemen-go). relay-server doesn't register it - a
+// matchmaker that delegates to it names it (these webhook URLs plus the
+// shared MATCHMAKER_API_KEY) in each signed create-room call. The client
 // half is @roster-lock/direct-ip-coordinator (../client). To deploy it with
 // your own wrangler.toml, make that config's main re-export this module:
 //   export { default, RendezvousRoom } from "@roster-lock/direct-ip-coordinator-server";
 // It serves:
 //   POST /webhook/room-complete, /webhook/room-failure - relay-server, signed
-//     with this coordinator's api key; tells the room which machines (and
+//     with the webhook secret this coordinator shares with its matchmaker
+//     (so a valid signature also means "a room from our matchmaker"); tells the room which machines (and
 //     public keys) to expect
 //   GET /rooms/:roomId/ws?machineId=&t=&sig= - each player's match-agent,
 //     signed with its per-match key, to be told whether it hosts or which
@@ -41,7 +44,6 @@ const machineCaster = z.object({
 
 const roomCompleteCaster = z.object({
   matchmakerId: z.string(),
-  coordinatorId: z.string(),
   roomId: z.string(),
   rosterConfigHash: z.string(),
   machines: z.array(machineCaster),
@@ -49,7 +51,7 @@ const roomCompleteCaster = z.object({
 }).strict();
 
 const roomFailureCaster = roomCompleteCaster.extend({
-  failedUser: z.string(),
+  failedMachine: z.string(),
   failedReason: z.string(),
 });
 
@@ -65,7 +67,7 @@ async function verifiedWebhookBody(c: Context<{ Bindings: Env }>): Promise<unkno
   const body = await c.req.json().catch(() => null);
   if (body === null) return c.json({ error: "Invalid request body" }, 400);
   const valid = await SIGNATURE.SYMMETRIC.verifySignature(
-    c.env.RELAY_GAME_COORDINATOR_API_KEY as SymmetricKey, canonicalJSONStringify(body), signature,
+    c.env.MATCHMAKER_API_KEY as SymmetricKey, canonicalJSONStringify(body), signature,
   );
   if (!valid) return c.json({ error: "Invalid signature" }, 401);
   return body;

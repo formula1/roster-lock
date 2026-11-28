@@ -25,10 +25,12 @@ ENVIRONMENT = "development"
 ICE_SERVERS = "stun:stun.cloudflare.com:3478,stun:stun.l.google.com:19302"
 
 # Secrets (`wrangler secret put`, or .dev.vars locally):
-#   RELAY_GAME_COORDINATOR_API_KEY (required)
-#     - the api key relay-server signs this coordinator's webhooks with.
-#       Register the worker in relay-server's `game_coordinators` table with
-#       /webhook/room-complete and /webhook/room-failure as its webhooks.
+#   MATCHMAKER_API_KEY (required)
+#     - the webhook secret relay-server signs this coordinator's webhooks
+#       with. Share it with the matchmaker that delegates to this coordinator:
+#       the matchmaker names this worker's /webhook/room-complete and
+#       /webhook/room-failure URLs and this secret in each create-room call
+#       (relay-server doesn't register coordinators itself).
 #   COORDINATOR_SIGNING_KEY (optional)
 #     - SIGNATURE.ASYMMETRIC private key (hex) that signs /network-check
 #       results, so a matchmaker can trust "this player can host". Unset,

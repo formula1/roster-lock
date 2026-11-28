@@ -41,7 +41,7 @@ export async function startCoordinator(): Promise<Coordinator> {
   const worker = await unstable_startWorker({
     config: join(serverDir, "wrangler.toml"),
     bindings: {
-      RELAY_GAME_COORDINATOR_API_KEY: { type: "plain_text", value: apiKey },
+      MATCHMAKER_API_KEY: { type: "plain_text", value: apiKey },
       COORDINATOR_SIGNING_KEY: { type: "plain_text", value: signing.privateSigningKey },
       ICE_SERVERS: { type: "plain_text", value: "" },
     },
@@ -62,7 +62,6 @@ export async function startCoordinator(): Promise<Coordinator> {
     async announceRoom(roomId, players){
       const body = {
         matchmakerId: "e2e-matchmaker",
-        coordinatorId: "e2e-coordinator",
         roomId,
         rosterConfigHash: "e2e-roster",
         machines: players.map((player) => ({
