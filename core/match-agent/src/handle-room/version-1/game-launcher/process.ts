@@ -50,14 +50,16 @@ export const gameProcessesWs: WebSocketHandlerCallback = async function(
       bridge.handleMessage(JSON.parse(message.toString()));
     });
 
+    // Also sent once up front (below), so it's the one listener kept named.
     const sendSnapshot = ()=>{ bridge.sendEvent("processes", summarizeProcesses(this)); };
+    const offChanged = this.processEvents.changed(sendSnapshot);
     // Its own event, not just a field in the next snapshot, so a client
     // doesn't have to diff snapshots to notice a game just finished. A
     // client that connects after the fact still finds it in the snapshot's
     // `result`.
-    const sendTrustedResult = (result: TrustedResult)=>{ bridge.sendEvent("trustedResult", result); };
-    const offChanged = this.processEvents.changed(sendSnapshot);
-    const offTrustedResult = this.processEvents.trustedResult(sendTrustedResult);
+    const offTrustedResult = this.processEvents.trustedResult((result: TrustedResult)=>{
+      bridge.sendEvent("trustedResult", result);
+    });
     ws.on("close", ()=>{
       offChanged();
       offTrustedResult();
