@@ -10,13 +10,22 @@ const RELAY_SERVER_URL = getEnv("RELAY_SERVER_URL");
 // The game coordinator this matchmaker delegates every room to, named in
 // each signed create-room call (the relay doesn't register coordinators).
 // GAME_COORDINATOR_URL is its relay-reachable address; COORDINATOR_API_KEY
-// the webhook secret it shares with this matchmaker.
+// the api key it shares with this matchmaker - the relay never gets it, only
+// a per-room key derived from it (see roomCoordinator).
 const GAME_COORDINATOR_URL = getEnv("GAME_COORDINATOR_URL");
-const GAME_COORDINATOR = {
-  successWebhookUrl: `${GAME_COORDINATOR_URL}/webhook/room-complete`,
-  failureWebhookUrl: `${GAME_COORDINATOR_URL}/webhook/room-failure`,
-  webhookSecret: getEnv("COORDINATOR_API_KEY"),
-};
+const COORDINATOR_API_KEY = getEnv("COORDINATOR_API_KEY") as SymmetricSignatureKey;
+
+async function roomCoordinator(match: MatchInfo){
+  const webhookKeyNonce = ROOM_WEBHOOK_KEY.generateNonce();
+  return {
+    successWebhookUrl: `${GAME_COORDINATOR_URL}/webhook/room-complete`,
+    failureWebhookUrl: `${GAME_COORDINATOR_URL}/webhook/room-failure`,
+    webhookKey: await ROOM_WEBHOOK_KEY.derive(COORDINATOR_API_KEY, {
+      nonce: webhookKeyNonce, rosterConfigHash: match.rosterConfigHash, machines: match.machines,
+    }),
+    webhookKeyNonce,
+  };
+}
 
 
 import { LinkedList } from './utils/LinkedList';
@@ -214,19 +223,20 @@ export class MatchmakingQueue {
 
 
 import { CreateRoomBody } from './types';
-import { SIGNATURE } from '@roster-lock/utils';
+import { SIGNATURE, ROOM_WEBHOOK_KEY, SymmetricSignatureKey } from '@roster-lock/utils';
 import { getSignatureKeys } from './globals/signature-keys';
 
 type PrivateKey = Parameters<typeof SIGNATURE.ASYMMETRIC.createSignature>[0];
 
 async function createMatch(match: MatchInfo){
   const { publicKey, secretKey } = await getSignatureKeys();
+  const coordinator = await roomCoordinator(match);
   const signiture = await SIGNATURE.ASYMMETRIC.createSignature(secretKey as PrivateKey, {
     service: 'create-room',
     publicKey: publicKey,
     rosterConfigHash: match.rosterConfigHash,
     machines: match.machines,
-    coordinator: GAME_COORDINATOR,
+    coordinator,
   });
 
 
@@ -235,7 +245,7 @@ async function createMatch(match: MatchInfo){
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       ...match,
-      coordinator: GAME_COORDINATOR,
+      coordinator,
       publicKey: publicKey,
       signature: signiture,
     } satisfies CreateRoomBody)

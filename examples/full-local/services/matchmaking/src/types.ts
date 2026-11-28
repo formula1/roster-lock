@@ -16,7 +16,9 @@ export type CreateRoomBody = {
   coordinator: {
     successWebhookUrl: string;
     failureWebhookUrl?: string;
-    webhookSecret: string;
+    // Per-room, derived from the api key shared with the coordinator.
+    webhookKey: string;
+    webhookKeyNonce: string;
   };
 
   publicKey: string;

@@ -3,14 +3,13 @@ import { z, ZodType } from 'zod';
 import { RoomWebhookPayload, RoomFailureWebhookPayload } from '../types';
 import { WebRTCRoom } from '../WRTCRoom';
 import { HTTPError } from '../utils/errors';
-import { canonicalJSONStringify, SIGNATURE } from '@roster-lock/utils';
+import { ROOM_WEBHOOK_KEY, SymmetricSignatureKey } from '@roster-lock/utils';
 
-type SymmetricKey = Parameters<typeof SIGNATURE.SYMMETRIC.verifySignature>[0];
-
-// The webhook secret this coordinator shares with the matchmaker that
-// delegates to it - the matchmaker hands it to the relay in each create-room
-// call, and the relay signs these webhooks with it.
-const COORDINATOR_API_KEY = process.env.COORDINATOR_API_KEY as SymmetricKey | undefined;
+// The api key this coordinator shares with the matchmaker that delegates to
+// it. The relay never sees it: the matchmaker hands the relay a per-room key
+// derived from it (ROOM_WEBHOOK_KEY), the relay signs these webhooks with
+// that, and this server re-derives it from the webhook body to check.
+const COORDINATOR_API_KEY = process.env.COORDINATOR_API_KEY as SymmetricSignatureKey | undefined;
 if(!COORDINATOR_API_KEY) throw new Error("Missing COORDINATOR_API_KEY");
 const MAX_AGE = 60 * 1000; // 1 minute
 
@@ -26,6 +25,7 @@ const roomCompleteCaster: ZodType<RoomWebhookPayload> = z.object({
     displayName: z.string(),
     playerCount: z.number(),
   }).strict()),
+  webhookKeyNonce: z.string(),
   timestamp: z.number(),
 }).strict();
 
@@ -44,17 +44,10 @@ router.post('/room-complete', json(), async (req, res, next) => {
       throw new HTTPError(400, 'Request too old');
     }
 
-    const bodyAsString = canonicalJSONStringify(req.body)
-
-    const isValid = await SIGNATURE.SYMMETRIC.verifySignature(COORDINATOR_API_KEY, bodyAsString, signature);
+    const isValid = await ROOM_WEBHOOK_KEY.verifyWebhook(COORDINATOR_API_KEY, req.body, signature);
     if(!isValid) throw new HTTPError(401, 'Invalid signature');
 
-    const parsed = roomCompleteCaster.safeParse(req.body);
-    if(!parsed.success){
-      throw new HTTPError(400, 'Invalid request body');
-    }
-
-    WebRTCRoom.createRoom(parsed.data);
+    WebRTCRoom.createRoom(casted.data);
 
     res.json({ status: 'ok' });
 
@@ -73,6 +66,7 @@ const roomFailureCaster: ZodType<RoomFailureWebhookPayload> = z.object({
     displayName: z.string(),
     playerCount: z.number(),
   }).strict()),
+  webhookKeyNonce: z.string(),
   timestamp: z.number(),
   failedMachine: z.string(),
   failedReason: z.string(),
@@ -83,15 +77,14 @@ router.post("/room-failure", json(), async (req, res, next)=>{
     if(typeof signature !== "string"){
       throw new HTTPError(400, 'Invalid signature');
     }
-    const bodyAsString = canonicalJSONStringify(req.body)
-
-    const isValid = await SIGNATURE.SYMMETRIC.verifySignature(COORDINATOR_API_KEY, bodyAsString, signature);
-    if(!isValid) throw new HTTPError(401, 'Invalid signature');
-
+    // Shape-checked first: the room's key is re-derived from the body.
     const parsed = roomFailureCaster.safeParse(req.body);
     if(!parsed.success){
       throw new HTTPError(400, 'Invalid request body');
     }
+
+    const isValid = await ROOM_WEBHOOK_KEY.verifyWebhook(COORDINATOR_API_KEY, req.body, signature);
+    if(!isValid) throw new HTTPError(401, 'Invalid signature');
 
     res.json({ status: 'ok' });
 
