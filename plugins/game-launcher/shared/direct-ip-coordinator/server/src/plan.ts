@@ -12,10 +12,13 @@
 // nest, so two machines can share a public IP (and even a LAN address
 // range) without reaching each other directly. Only an actual connection
 // counts.
-// Candidates are tried in order: the matchmaker's preferred host first, then
-// the rest by machine id, so the same inputs always pick the same host.
-// If no candidate works, players connect through a peer-to-peer WebRTC tunnel
-// between their match-agents (PlanOptions.webrtc; null only in tests).
+// Candidates are tried in order of hosting preference (those who opted out
+// aren't candidates), then by machine id, so the same inputs always pick the
+// same host. If no candidate works, players connect through a peer-to-peer
+// WebRTC tunnel between their match-agents (PlanOptions.webrtc; null only in
+// tests). Hosting preference is about opening your port to other players, so
+// it plays no part in the tunnel: nobody's port is exposed there, and the hub
+// is simply the lowest machine id.
 
 import { Assignment, HostPreference, IceServer, LocalCheck, LocalCheckResults, Route } from "@roster-lock/direct-ip-coordinator-types";
 
@@ -64,21 +67,16 @@ export function routeBetween(host: Peer, client: Peer, checks: LocalChecks): { r
 
 const PREFERENCE_RANK: Record<HostPreference, number> = { "Likes Hosting": 0, "Willing to Host": 1, "Do not Host": 2 };
 
-// Everyone, by hosting preference - those who like hosting, then those
-// willing to, then those who opted out - each by machine id (so the same
-// inputs always pick the same host).
-export function preferenceOrder(peers: Array<Peer>): Array<Peer> {
-  return [...peers].sort((a, b) => {
-    const rank = PREFERENCE_RANK[a.hostPreference] - PREFERENCE_RANK[b.hostPreference];
-    if (rank !== 0) return rank;
-    return a.machineId < b.machineId ? -1 : a.machineId > b.machineId ? 1 : 0;
-  });
-}
+const byMachineId = (a: Peer, b: Peer) => a.machineId < b.machineId ? -1 : a.machineId > b.machineId ? 1 : 0;
 
-// Who may host a direct connection, in the order they're tried. A player who
-// opted out isn't one, however reachable their port.
+// Who may host a direct connection, in the order they're tried: those who
+// like hosting, then those willing to, each by machine id (so the same inputs
+// always pick the same host). A player who opted out isn't one, however
+// reachable their port.
 export function candidateOrder(peers: Array<Peer>): Array<Peer> {
-  return preferenceOrder(peers).filter((peer) => peer.hostPreference !== "Do not Host");
+  return peers
+    .filter((peer) => peer.hostPreference !== "Do not Host")
+    .sort((a, b) => PREFERENCE_RANK[a.hostPreference] - PREFERENCE_RANK[b.hostPreference] || byMachineId(a, b));
 }
 
 export async function planConnection(
@@ -110,11 +108,11 @@ export async function planConnection(
     return { ok: true, hostId: host.machineId, assignments };
   }
 
-  // Nobody hosts directly: a tunnel, whose hub is anyone - an opted-out
-  // player only when everyone has.
+  // Nobody hosts directly: a tunnel. No port is opened to anyone, so hosting
+  // preference doesn't apply - the hub is the lowest machine id.
   if (options.webrtc) {
     const { iceServers } = options.webrtc;
-    const [host] = preferenceOrder(peers);
+    const [host] = [...peers].sort(byMachineId);
     const clients = peers.filter((peer) => peer.machineId !== host.machineId);
     const assignments: Record<string, Assignment> = {
       [host.machineId]: { party: "host", port: host.listenPort, webrtc: { peers: clients.map((c) => c.machineId), iceServers } },

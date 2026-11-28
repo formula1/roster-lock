@@ -132,7 +132,7 @@ describe("planConnection", () => {
     const tunnel = await planConnection(
       [opted, peer({ machineId: "b" })], noChecks, async (p) => p.machineId === "a", { webrtc: { iceServers: [] } },
     );
-    expect(tunnel).toMatchObject({ ok: true, hostId: "b", assignments: { a: { party: "client", route: "webrtc" } } });
+    expect(tunnel).toMatchObject({ ok: true, assignments: { b: { route: "webrtc" } } });
   });
 
   it("tunnels when nobody allows hosting a direct connection", async () => {
@@ -141,6 +141,14 @@ describe("planConnection", () => {
       noChecks, always, { webrtc: { iceServers: [] } },
     );
     expect(plan).toMatchObject({ ok: true, hostId: "a", assignments: { b: { route: "webrtc" } } });
+  });
+
+  it("ignores hosting preference when choosing the tunnel's hub", async () => {
+    const plan = await planConnection(
+      [peer({ machineId: "b", hostPreference: "Likes Hosting" }), peer({ machineId: "a", hostPreference: "Do not Host" })],
+      noChecks, never, { webrtc: { iceServers: [] } },
+    );
+    expect(plan).toMatchObject({ ok: true, hostId: "a", assignments: { b: { party: "client", route: "webrtc" } } });
   });
 
   it("fails when nobody allows hosting and tunnels are off", async () => {

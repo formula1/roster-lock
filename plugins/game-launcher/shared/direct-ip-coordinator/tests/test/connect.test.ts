@@ -86,16 +86,16 @@ describe("direct-IP coordinator, end to end", () => {
     expect(await playGame(host, client)).toBe("hadouken");
   });
 
-  it("never has a player who opted out host, even when only they can be reached", async () => {
+  it("never has a player who opted out host directly, even when only they can be reached", async () => {
     const a = await player("a");
     const b = await player("b");
-    // Only a could be reached directly - but a won't host, so it's b's tunnel.
+    // Only a could be reached directly - but a won't open its port, so it's
+    // a tunnel, where hosting preference doesn't apply.
     const urlB = await behindAddress(coordinator.url, "192.0.2.20");
-    const { hostPlayer, host, clients: [client] } = await negotiate([
+    const { host, clients: [client], clientPlayers: [clientPlayer] } = await negotiate([
       { player: a, hostPreference: "Do not Host" }, { player: b, url: urlB },
     ]);
-    expect(hostPlayer).toBe(b);
-    expect(client).toMatchObject({ route: "webrtc", port: a.port });
+    expect(client).toMatchObject({ route: "webrtc", hostIp: "127.0.0.1", port: clientPlayer.port });
     expect(await playGame(host, client)).toBe("hadouken");
   });
 
