@@ -13,3 +13,4 @@ export * from "./fetch";
 export * from "./JSON";
 export * from "./SimpleEvent";
 export * from "./string";
+export * from "./throttle";
