@@ -2,7 +2,7 @@
 import { WebSocket } from "ws";
 import { MessageBridge, handleFetch } from "@roster-lock/utils";
 import { bindStepsToBridge, ProgressListeners } from "./steps";
-import { RosterLockV1Config, RosterLockV1SyncDLRequestClientToAgent } from "@roster-lock/types";
+import { RoomMachine, RosterLockV1Config, RosterLockV1SyncDLRequestClientToAgent } from "@roster-lock/types";
 import { ROSTERLOCK_V1_CASTER_JSONSCHEMA } from "@roster-lock/shared";
 import { UserSelectionSchema } from "../schema/selected";
 import { IFolderDB } from "../globals/FolderDB";
@@ -42,13 +42,6 @@ export function castRoomRequest(uncasted: unknown): RosterLockV1SyncDLRequestCli
   return casted;
 }
 
-type Machine = {
-  userId: string,
-  publicKey: string,
-  displayName: string,
-  playerCount: number,
-};
-
 export async function exchangeAndDownloadSelections(
   fileDB: IFolderDB,
   pluginRuntime: PluginManager,
@@ -60,7 +53,12 @@ export async function exchangeAndDownloadSelections(
 
   const httpURL = new URL(roomURL);
   httpURL.pathname = "/api/v1/room/" + roomRequest.relay.roomId + "/machines";
-  const machines = await handleFetch<Array<Machine>>(fetch(httpURL.href));
+  const machines = await handleFetch<Array<RoomMachine>>(fetch(httpURL.href));
+  // Just the roster, not the relay's `connected` flags: this snapshot predates
+  // this machine's own connection, so they'd already be stale.
+  progressListeners.onMachines?.(machines.map(({ machineId, publicKey, displayName, playerCount })=>({
+    machineId, publicKey, displayName, playerCount,
+  })));
 
   const wsURL = new URL(roomURL);
   wsURL.protocol = roomURL.protocol === "https:" ? "wss:" : "ws:";

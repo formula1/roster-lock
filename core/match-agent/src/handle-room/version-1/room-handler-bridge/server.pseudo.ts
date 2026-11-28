@@ -72,7 +72,7 @@ async function runRoom(users: Array<{ bridge: MessageBridge, publicKey: UserPubl
   for(const user of users){
     user.bridge.onEvent("download-progress", (data)=>{
       for(const otherUser of users){
-        otherUser.bridge.sendEvent("download-progress", { ...data, user: user.publicKey });
+        otherUser.bridge.sendEvent("download-progress", { ...data, publicKey: user.publicKey });
       }
     })
   }

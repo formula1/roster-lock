@@ -1,5 +1,5 @@
 
-import { MessageBridge } from "@roster-lock/utils";
+import { MessageBridge, createKeyedThrottle } from "@roster-lock/utils";
 import {
   FinalSelection, RosterLockV1Config, SelectedPiece, UserSelection, PlayerId,
   RosterLockV1SyncDLResult
@@ -13,7 +13,16 @@ import { PluginManager } from "@roster-lock/plugin-runtime";
 import { handleDownloads } from "../handleDownloads";
 import { IFolderDB } from "../globals/FolderDB";
 import { GameCompletionContext } from "../globals/types";
-import { RosterLockDownloadUpdate } from "@roster-lock/types";
+import {
+  ROSTERLOCK_DOWNLOAD_STATE, RosterLockDownloadUpdate, RosterLockPeerDownloadUpdate, RoomMachine,
+  rosterLockDownloadPieceKey,
+} from "@roster-lock/types";
+import { PeerDownloadUpdateSchema } from "../schema/download-update";
+
+// How often this machine forwards one piece's downloadProgress ticks to the
+// relay, which re-broadcasts each to every machine in the room. The relays
+// enforce a slightly lower floor (see their download-progress handlers).
+export const DOWNLOAD_PROGRESS_THROTTLE_MS = 250;
 
 type MachinePublicKey = string;
 
@@ -49,7 +58,12 @@ type RoomArgs = {
 
 export type ProgressListeners = Partial<{
   onState: (state: string)=>void,
-  onDownloadProgress: (update: RosterLockDownloadUpdate)=>void,
+  // Every machine's updates (this one's included, echoed back by the relay),
+  // tagged with whose they are.
+  onDownloadProgress: (update: RosterLockPeerDownloadUpdate)=>void,
+  // The room's machines, as the relay lists them - sent once, before any
+  // download progress, so updates can be matched to a display name.
+  onMachines: (machines: Array<RoomMachine>)=>void,
 }>
 
 type UserInput = {
@@ -156,13 +170,35 @@ export function bindStepsToBridge(
     return finalSelection;
   })
 
+  // downloadProgress ticks are throttled per piece; every other update is a
+  // state change and goes out at once - after flushing that piece's pending
+  // tick (or every piece's, for the room-wide ones) so it can't be overtaken.
+  const progressThrottle = createKeyedThrottle<RosterLockDownloadUpdate>(
+    DOWNLOAD_PROGRESS_THROTTLE_MS,
+    (event)=>bridge.sendEvent("download-progress", event),
+    (a, b)=>(
+      a.type === ROSTERLOCK_DOWNLOAD_STATE.downloadProgress && b.type === ROSTERLOCK_DOWNLOAD_STATE.downloadProgress
+      && a.progress === b.progress
+    ),
+  );
+  const sendDownloadUpdate = (event: RosterLockDownloadUpdate)=>{
+    const pieceKey = rosterLockDownloadPieceKey(event);
+    if(event.type === ROSTERLOCK_DOWNLOAD_STATE.downloadProgress && pieceKey){
+      progressThrottle.push(pieceKey, event);
+      return;
+    }
+    if(pieceKey) progressThrottle.flush(pieceKey);
+    else progressThrottle.flushAll();
+    bridge.sendEvent("download-progress", event);
+  };
+
   bridge.onRequest("user-download", async ()=>{
     heartbeat.heartBeat();
     const state = stateTracker.get();
     if(state.state !== "user-download") throw new Error("Invalid State");
     const downloadResults = await handleDownloads(
       fileDB, lockConfig, state.finalSelection, {
-        onProgress: (event)=>{bridge.sendEvent("download-progress", event)},
+        onProgress: sendDownloadUpdate,
         abortSignal: downloadAbort.signal,
       }
     );
@@ -170,9 +206,22 @@ export function bindStepsToBridge(
     return "ok"
   })
 
-  bridge.onEvent("download-progress", (data: RosterLockDownloadUpdate)=>{
+  // Relayed from every machine in the room - validated, and dropped (not
+  // thrown: one bad progress event shouldn't fail the room) if it's malformed
+  // or claims to be from a machine that isn't in it.
+  const roomPublicKeys = new Set(machines.map((machine)=>machine.publicKey));
+  bridge.onEvent("download-progress", (data: unknown)=>{
     heartbeat.heartBeat();
-    progressListeners.onDownloadProgress?.(data);
+    const parsed = PeerDownloadUpdateSchema.safeParse(data);
+    if(!parsed.success){
+      console.warn("Dropping malformed download-progress event", parsed.error.message);
+      return;
+    }
+    if(!roomPublicKeys.has(parsed.data.publicKey)){
+      console.warn("Dropping download-progress event from a machine not in the room");
+      return;
+    }
+    progressListeners.onDownloadProgress?.(parsed.data);
   })
 
   bridge.onEvent("all-download", (data)=>{
@@ -195,6 +244,7 @@ export function bindStepsToBridge(
   // be observed here too, or a failed room leaves an unhandled rejection.
   promise.finally(()=>{
     heartbeat.stop();
+    progressThrottle.cancel();
     stateTracker.set({ state: "ended" });
   }).catch(()=>{});
 
