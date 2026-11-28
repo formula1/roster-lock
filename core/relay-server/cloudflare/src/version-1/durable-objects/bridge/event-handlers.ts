@@ -1,7 +1,7 @@
-import { createKeyedRateGate } from "@roster-lock/utils";
+import { rateGateAllow } from "@roster-lock/utils";
 import { getPublicKey, WebSocket } from "./utils";
 import { makeBridgeEvent } from "./bridge-compatability";
-import { RoomType } from "../types";
+import { RoomType, WebSocketAttachment } from "../types";
 
 // match-agent throttles each piece's progress ticks to one per 250ms; this
 // floor sits a little under that so network jitter doesn't drop well-behaved
@@ -9,16 +9,16 @@ import { RoomType } from "../types";
 const PROGRESS_MIN_INTERVAL_MS = 200;
 const DOWNLOAD_PROGRESS_TYPE = "download-progress";
 
-// In memory, per room: losing it to hibernation only means one extra tick
-// gets through, which is harmless.
-const progressGates = new WeakMap<RoomType["state"], ReturnType<typeof createKeyedRateGate>>();
-function progressGate(room: RoomType){
-  let gate = progressGates.get(room.state);
-  if(!gate){
-    gate = createKeyedRateGate(PROGRESS_MIN_INTERVAL_MS);
-    progressGates.set(room.state, gate);
-  }
-  return gate;
+// The gate's state lives on the sender's WebSocket attachment rather than in
+// module memory, so it survives hibernation without depending on how soon
+// the runtime decides to hibernate. serializeAttachment is synchronous and
+// isn't a storage write, so doing it per tick is cheap.
+function allowProgressTick(sender: WebSocket, key: string){
+  const attachment = sender.deserializeAttachment() as WebSocketAttachment | null;
+  if(!attachment) throw new Error("Invalid machine");
+  const { allowed, state } = rateGateAllow(attachment.progressGate, key, PROGRESS_MIN_INTERVAL_MS);
+  sender.serializeAttachment({ ...attachment, progressGate: state } satisfies WebSocketAttachment);
+  return allowed;
 }
 
 export async function handleDownloadProgress(room: RoomType, sender: WebSocket, value: any){
@@ -31,8 +31,9 @@ export async function handleDownloadProgress(room: RoomType, sender: WebSocket, 
   // state changes every peer needs to see.
   if(value.type === DOWNLOAD_PROGRESS_TYPE){
     const versions = value.pieceVersions ?? {};
-    const key = `${publicKey}:${value.pieceType}:${versions.logic}:${versions.media}`;
-    if(!progressGate(room).allow(key)) return;
+    // Per-socket state, so the sender's publicKey needn't be in the key.
+    const key = `${value.pieceType}:${versions.logic}:${versions.media}`;
+    if(!allowProgressTick(sender, key)) return;
   }
 
   const tagged = { ...value, publicKey };
