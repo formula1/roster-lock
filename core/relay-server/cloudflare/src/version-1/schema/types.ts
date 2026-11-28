@@ -19,18 +19,6 @@ export interface MatchmakerRow {
   updated_at: string;
 }
 
-export interface GameCoordinatorRow {
-  id: string;
-  name: string;
-  success_webhook_url: string;
-  failure_webhook_url: string | null;
-  api_key_encrypted: string;
-  api_key_preview: string;
-  registered_at: string;
-  status: 'active' | 'suspended';
-  updated_at: string;
-}
-
 export interface RoomStatsRow {
   room_id: string;
   matchmaker_id: string;
@@ -43,8 +31,8 @@ export interface RoomStatsRow {
   machine_ids: string;  // JSON string: ["machine1", "machine2"]
   machine_count: number;
 
-  webhook_room_complete: string;
-  webhhook_room_failed: string | null;
+  coordinator_success_url: string | null;
+  coordinator_failure_url: string | null;
 
   created_at: string;
   finished_at: string | null;

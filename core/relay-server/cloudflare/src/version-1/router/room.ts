@@ -4,7 +4,7 @@ import { Env, RoomConfig } from '../types';
 
 import { z, ZodType } from 'zod';
 import { SIGNATURE_ASYMMETRIC, createShaFromJSON } from '@roster-lock/utils';
-import { GameCoordinatorRow, MatchmakerRow, RoomStatsRow } from '../schema/types';
+import { MatchmakerRow, RoomStatsRow } from '../schema/types';
 import { D1Database } from '@cloudflare/workers-types';
 import { ContentfulStatusCode } from 'hono/utils/http-status';
 
@@ -12,16 +12,19 @@ type PublicKey = Parameters<typeof SIGNATURE_ASYMMETRIC.verifySignature>[0];
 
 export const app = new Hono<{ Bindings: Env }>();
 
-import { RoomMachine } from '../types';
+import { RoomMachine, RoomCoordinator } from '../types';
+import { roomCoordinatorCaster } from './coordinator';
 type CreateRoomBody = {
   rosterConfig: any;
 
   rosterConfigHash: string;
   machines: RoomMachine[];
-  // `false` is an explicit "this room has no game coordinator" choice, kept
-  // required rather than optional so a matchmaker can't omit it by accident
-  // and have that silently treated as an opt-out.
-  coordinatorId: string | false;
+  // Game coordinators aren't registered with the relay - the (registered)
+  // matchmaker vouches for the one it delegates to by naming it here, under
+  // its signature. `false` is an explicit "this room has no game
+  // coordinator" choice, kept required rather than optional so a matchmaker
+  // can't omit it by accident and have that silently treated as an opt-out.
+  coordinator: RoomCoordinator | false;
 
   publicKey: string;
   signature: string;
@@ -36,7 +39,7 @@ const createRoomCaster: ZodType<CreateRoomBody> = z.object({
     displayName: z.string(),
     playerCount: z.number().int().min(1),
   }).strict()),
-  coordinatorId: z.union([z.string(), z.literal(false)]),
+  coordinator: z.union([roomCoordinatorCaster, z.literal(false)]),
 
   publicKey: z.string(),
   signature: z.string(),
@@ -60,20 +63,6 @@ app.post('/', async (c)=> {
     return c.json({ error: 'Invalid matchmaker' }, 401);
   }
 
-  // `false` is a deliberate "no coordinator" choice - skip the lookup
-  // entirely rather than querying for a row that was never meant to exist.
-  let gameCoordinator: GameCoordinatorRow | null = null;
-  if (body.coordinatorId !== false) {
-    gameCoordinator = await c.env.DB.prepare(
-      'SELECT * FROM game_coordinators WHERE id = ? AND status = ?'
-    ).bind(body.coordinatorId, 'active').first<GameCoordinatorRow>();
-
-    if (!gameCoordinator) {
-      return c.json({ error: 'Invalid game coordinator' }, 401);
-    }
-  }
-
-
   const isValid = await SIGNATURE_ASYMMETRIC.verifySignature(
     matchmaker.public_key as PublicKey,
     body.signature,
@@ -82,7 +71,7 @@ app.post('/', async (c)=> {
       publicKey: body.publicKey,
       rosterConfigHash: body.rosterConfigHash,
       machines: body.machines,
-      coordinatorId: body.coordinatorId,
+      coordinator: body.coordinator,
     }
   );
   if(!isValid) return c.json({ error: 'Invalid signature' }, 401);
@@ -105,7 +94,7 @@ app.post('/', async (c)=> {
     headers: c.req.raw.headers,
     body: JSON.stringify({
       matchmakerId: matchmaker.id,
-      coordinatorId: gameCoordinator ? gameCoordinator.id : false,
+      coordinator: body.coordinator,
       roomId,
       rosterConfigHash: full_hashBuffer,
       machines: body.machines,
@@ -125,14 +114,14 @@ app.post('/', async (c)=> {
       room_id, matchmaker_id,
       full_config_hash, engine_id, engine_version, roster_hash,
       machine_ids, machine_count,
-      coordinator_id,
+      coordinator_success_url, coordinator_failure_url,
       created_at,
       status
     ) VALUES (
      ?, ?,
      ?, ?, ?, ?,
      ?, ?,
-     ?,
+     ?, ?,
      ?,
      ?
     )
@@ -141,7 +130,8 @@ app.post('/', async (c)=> {
     full_hashBuffer, engineId, engineVersion, rosterHash,
     machine_ids, body.machines.length,
     // NULL (not the string "false") - see tables.sql's comment on this column.
-    gameCoordinator ? gameCoordinator.id : null,
+    body.coordinator ? body.coordinator.successWebhookUrl : null,
+    body.coordinator ? body.coordinator.failureWebhookUrl ?? null : null,
     new Date().toISOString(),
     'active',
   ).run();

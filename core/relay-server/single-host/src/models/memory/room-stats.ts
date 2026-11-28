@@ -12,7 +12,8 @@ export class InMemoryRoomStatsModel implements IRoomStatsModel {
     rosterHash: string,
     machineIds: Array<string>,
     machineCount: number,
-    coordinatorId: string | null,
+    coordinatorSuccessUrl: string | null,
+    coordinatorFailureUrl: string | null,
   }): Promise<RoomStats> {
     const stats: RoomStats = {
       ...input,

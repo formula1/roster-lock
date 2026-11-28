@@ -10,7 +10,11 @@ export type RoomStats = {
   machineIds: Array<string>;
   machineCount: number;
 
-  coordinatorId: string | null;
+  // The delegated game coordinator's webhook URLs (see RoomCoordinator).
+  // Both null for a room with no coordinator; the failure one is also null
+  // for a coordinator without a failure webhook.
+  coordinatorSuccessUrl: string | null;
+  coordinatorFailureUrl: string | null;
 
   createdAt: string;
   finishedAt: string | null;
@@ -31,7 +35,8 @@ export interface IRoomStatsModel {
     rosterHash: string,
     machineIds: Array<string>,
     machineCount: number,
-    coordinatorId: string | null,
+    coordinatorSuccessUrl: string | null,
+    coordinatorFailureUrl: string | null,
   }): Promise<RoomStats>;
   getById(roomId: string): Promise<RoomStats | null>;
   listByMatchmaker(matchmakerId: string): Promise<Array<RoomStats>>;

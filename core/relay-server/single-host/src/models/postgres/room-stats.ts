@@ -11,7 +11,8 @@ function toRoomStats(row: any): RoomStats {
     rosterHash: row.roster_hash,
     machineIds: row.machine_ids,
     machineCount: row.machine_count,
-    coordinatorId: row.coordinator_id,
+    coordinatorSuccessUrl: row.coordinator_success_url,
+    coordinatorFailureUrl: row.coordinator_failure_url,
     createdAt: row.created_at,
     finishedAt: row.finished_at,
     status: row.status,
@@ -33,18 +34,21 @@ export class PostgresRoomStatsModel implements IRoomStatsModel {
     rosterHash: string,
     machineIds: Array<string>,
     machineCount: number,
-    coordinatorId: string | null,
+    coordinatorSuccessUrl: string | null,
+    coordinatorFailureUrl: string | null,
   }): Promise<RoomStats> {
     const now = new Date().toISOString();
     const { rows } = await this.pool.query(
       `INSERT INTO room_stats
          (room_id, matchmaker_id, full_config_hash, engine_id, engine_version, roster_hash,
-          machine_ids, machine_count, coordinator_id, created_at, status, message_count)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active', 0)
+          machine_ids, machine_count, coordinator_success_url, coordinator_failure_url,
+          created_at, status, message_count)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'active', 0)
        RETURNING *`,
       [
         input.roomId, input.matchmakerId, input.fullConfigHash, input.engineId, input.engineVersion,
-        input.rosterHash, input.machineIds, input.machineCount, input.coordinatorId, now,
+        input.rosterHash, input.machineIds, input.machineCount,
+        input.coordinatorSuccessUrl, input.coordinatorFailureUrl, now,
       ]
     );
     return toRoomStats(rows[0]);

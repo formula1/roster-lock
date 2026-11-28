@@ -24,7 +24,6 @@ export function createCloudflareHarness(): RelayHarness {
         "--port", String(port),
         "--persist-to", persistDir,
         "--var", `JWT_SECRET:${config.jwtSecret}`,
-        "--var", `GAME_COORDINATOR_ENCRYPTION_KEY:${config.gameCoordinatorEncryptionKey}`,
         "--var", `INITIAL_ADMIN_USERNAME:${config.initialAdmin.username}`,
         "--var", `INITIAL_ADMIN_PASSWORD:${config.initialAdmin.password}`,
       ],

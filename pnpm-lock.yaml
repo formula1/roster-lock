@@ -703,6 +703,9 @@ importers:
 
   core/relay-server/test-api-conformance:
     dependencies:
+      '@roster-lock/types':
+        specifier: workspace:*
+        version: link:../../types
       '@roster-lock/utils':
         specifier: workspace:*
         version: link:../../utils

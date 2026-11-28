@@ -16,18 +16,6 @@ CREATE TABLE IF NOT EXISTS matchmakers (
   updated_at TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS game_coordinators (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  success_webhook_url TEXT NOT NULL,
-  failure_webhook_url TEXT,
-  api_key_encrypted TEXT NOT NULL,
-  api_key_preview TEXT NOT NULL,
-  registered_at TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'active',
-  updated_at TEXT NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS room_stats (
   room_id TEXT PRIMARY KEY,
   matchmaker_id TEXT NOT NULL REFERENCES matchmakers(id),
@@ -37,7 +25,11 @@ CREATE TABLE IF NOT EXISTS room_stats (
   roster_hash TEXT NOT NULL,
   machine_ids TEXT[] NOT NULL,
   machine_count INTEGER NOT NULL,
-  coordinator_id TEXT REFERENCES game_coordinators(id),
+  -- The delegated game coordinator's webhook URLs - coordinators aren't
+  -- registered with the relay, the room's matchmaker names one in its
+  -- create-room call. Stats only; never the webhook secret.
+  coordinator_success_url TEXT,
+  coordinator_failure_url TEXT,
   created_at TEXT NOT NULL,
   finished_at TEXT,
   status TEXT NOT NULL DEFAULT 'active',

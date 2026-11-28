@@ -1,5 +1,5 @@
 import { join } from "path";
-import { SymmetricEncryptionKey, SymmetricSignatureKey } from "@roster-lock/utils";
+import { SymmetricSignatureKey } from "@roster-lock/utils";
 
 // src/globals -> src -> single-host -> relay-server
 const RELAY_SERVER_DIR = join(__dirname, "../../..");
@@ -21,10 +21,6 @@ function enumEnv<T extends string>(name: string, allowed: readonly T[], fallback
     throw new Error(`Invalid ${name}: "${value}". Expected one of: ${allowed.join(", ")}`);
   }
   return value as T;
-}
-
-export function getGameCoordinatorEncryptionKey(): SymmetricEncryptionKey {
-  return requireEnv("GAME_COORDINATOR_ENCRYPTION_KEY") as SymmetricEncryptionKey;
 }
 
 export function getJWTSecret(): SymmetricSignatureKey {
@@ -85,7 +81,7 @@ export type ModelsVersion = "memory" | "postgres";
 const MODELS_VERSIONS: readonly ModelsVersion[] = ["memory", "postgres"];
 
 // Explicit switch for which model implementations (admins, matchmakers,
-// game coordinators, room stats) to run, same pattern as
+// room stats) to run, same pattern as
 // MESSAGE_QUEUE_VERSION. "memory" has no persistence across restarts;
 // "postgres" is backed by DATABASE_URL below, with schema migrations
 // applied automatically on startup.

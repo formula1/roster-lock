@@ -3,7 +3,6 @@
 // identically - no adapter-specific fixtures leaking into the shared suite.
 export type RelayHarnessConfig = {
   jwtSecret: string;
-  gameCoordinatorEncryptionKey: string;
   initialAdmin: { username: string; password: string };
 };
 

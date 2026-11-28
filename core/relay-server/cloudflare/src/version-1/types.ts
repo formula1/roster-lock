@@ -9,10 +9,9 @@ export interface Env {
   ENVIRONMENT: string;
 
   JWT_SECRET: SymmetricSignatureKey;  // Secret for signing JWTs
-  GAME_COORDINATOR_ENCRYPTION_KEY: string;
 
   INITIAL_ADMIN_USERNAME?: string;  // Optional: initial admin username (default: 'admin')
   INITIAL_ADMIN_PASSWORD?: string;  // Optional: initial admin password for bootstrap
 }
 
-export type { RoomConfig, RoomMachine } from "@roster-lock/types";
+export type { RoomConfig, RoomMachine, RoomCoordinator, RoomWebhookPayload, RoomFailureWebhookPayload } from "@roster-lock/types";
