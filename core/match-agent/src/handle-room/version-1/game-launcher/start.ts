@@ -15,7 +15,7 @@ import { isConnectionSetupError } from "@roster-lock/plugin-runtime";
 //   @roster-lock/direct-ip-coordinator throws its ConnectionFailedError) -
 //   with the stage, so a client can tell "the players' networks couldn't
 //   connect" from any other failure.
-async function startOrExplain<T>(start: ()=>Promise<T>): Promise<T> {
+export async function startOrExplain<T>(start: ()=>Promise<T>): Promise<T> {
   try {
     return await start();
   } catch(e){
@@ -33,7 +33,7 @@ async function startOrExplain<T>(start: ()=>Promise<T>): Promise<T> {
 // coordinator, and where. This machine's own settings for it (userArgs) are
 // added by GameLauncher.startGame (plugin-runtime) from its stored settings -
 // a caller never supplies them.
-const connectionSetupSchema: ZodType<ConnectionSetup> = z.object({
+export const connectionSetupSchema: ZodType<ConnectionSetup> = z.object({
   type: z.string().min(1),
   url: z.url(),
 }).strict();

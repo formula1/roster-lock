@@ -8,6 +8,7 @@ import {
 } from "./version";
 import { getGameLauncherPreview } from "./preview";
 import { startGameLauncher } from "./start";
+import { testGameLauncherConnection } from "./test-connection";
 import { getGameProcessStatus, listGameProcesses, stopGameProcess } from "./process";
 import { listGameLauncherBinaries, removeGameLauncherBinary } from "./binaries";
 
@@ -36,6 +37,7 @@ export function createGameLauncherRouter(env: V1Env): HTTPRouter {
   router.get("/:pluginName/binaries", listGameLauncherBinaries.bind(env));
   router.delete("/:pluginName/binaries", removeGameLauncherBinary.bind(env));
   router.post("/:pluginName/start", startGameLauncher.bind(env));
+  router.post("/:pluginName/test-connection", testGameLauncherConnection.bind(env));
   router.post("/:pluginName/preview", getGameLauncherPreview.bind(env));
   router.get("/:pluginName/process/:handleId", getGameProcessStatus.bind(env));
   router.post("/:pluginName/process/:handleId/stop", stopGameProcess.bind(env));

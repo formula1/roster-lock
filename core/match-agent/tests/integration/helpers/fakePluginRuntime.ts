@@ -77,4 +77,7 @@ class FakeGameLauncher implements IGameLauncher {
   startGame(): ReturnType<IGameLauncher["startGame"]>{
     throw new Error("Not Implemented");
   }
+  testConnection(): ReturnType<IGameLauncher["testConnection"]>{
+    throw new Error("Not Implemented");
+  }
 }
