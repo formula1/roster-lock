@@ -4,10 +4,10 @@ import { SymmetricSignatureKey } from "@roster-lock/utils";
 export interface Env {
   RENDEZVOUS_ROOM: DurableObjectNamespace;
   ENVIRONMENT: string;
-  // relay-server signs its webhook calls to this coordinator with this key -
-  // a secret shared with the matchmaker that delegates to this coordinator,
-  // which hands it to relay-server in each create-room call (see
-  // wrangler.toml).
+  // Shared with the matchmaker that delegates to this coordinator. relay-server
+  // never sees it: the matchmaker hands it a per-room key derived from it
+  // (ROOM_WEBHOOK_KEY), which this worker re-derives to check the webhook
+  // signatures (see wrangler.toml).
   MATCHMAKER_API_KEY: SymmetricSignatureKey;
   // Comma-separated STUN URLs - handed to tunnelling peers, and used by the
   // join-time network check (two or more lets it spot a symmetric NAT).

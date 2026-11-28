@@ -1,6 +1,6 @@
 import { Context, Hono } from "hono";
 import { z } from "zod";
-import { SIGNATURE, canonicalJSONStringify } from "@roster-lock/utils";
+import { SIGNATURE, ROOM_WEBHOOK_KEY, SymmetricSignatureKey } from "@roster-lock/utils";
 
 type PrivateKey = Parameters<typeof SIGNATURE.ASYMMETRIC.createSignature>[0];
 import { Env } from "./types";
@@ -15,14 +15,16 @@ export { RendezvousRoom };
 // The direct-IP game coordinator, as a Cloudflare Worker: a Game Coordinator
 // for direct-TCP games (ikemen-go). relay-server doesn't register it - a
 // matchmaker that delegates to it names it (these webhook URLs plus the
-// shared MATCHMAKER_API_KEY) in each signed create-room call. The client
+// room's key derived from the shared MATCHMAKER_API_KEY) in each signed
+// create-room call. The client
 // half is @roster-lock/direct-ip-coordinator (../client). To deploy it with
 // your own wrangler.toml, make that config's main re-export this module:
 //   export { default, RendezvousRoom } from "@roster-lock/direct-ip-coordinator-server";
 // It serves:
 //   POST /webhook/room-complete, /webhook/room-failure - relay-server, signed
-//     with the webhook secret this coordinator shares with its matchmaker
-//     (so a valid signature also means "a room from our matchmaker"); tells the room which machines (and
+//     with a per-room key the matchmaker derived from the api key it shares
+//     with this coordinator (so a valid signature also means "a room from
+//     our matchmaker"); tells the room which machines (and
 //     public keys) to expect
 //   GET /rooms/:roomId/ws?machineId=&t=&sig= - each player's match-agent,
 //     signed with its per-match key, to be told whether it hosts or which
@@ -32,7 +34,6 @@ export { RendezvousRoom };
 //     joining a room: can it be reached on its game port, and which STUN
 //     servers to test UDP/NAT against
 
-type SymmetricKey = Parameters<typeof SIGNATURE.SYMMETRIC.verifySignature>[0];
 const MAX_WEBHOOK_AGE_MS = 60 * 1000;
 
 const machineCaster = z.object({
@@ -47,6 +48,7 @@ const roomCompleteCaster = z.object({
   roomId: z.string(),
   rosterConfigHash: z.string(),
   machines: z.array(machineCaster),
+  webhookKeyNonce: z.string(),
   timestamp: z.number(),
 }).strict();
 
@@ -61,16 +63,23 @@ function roomStub(c: Context<{ Bindings: Env }>, roomId: string) {
   return c.env.RENDEZVOUS_ROOM.get(c.env.RENDEZVOUS_ROOM.idFromName(roomId));
 }
 
-async function verifiedWebhookBody(c: Context<{ Bindings: Env }>): Promise<unknown | Response> {
+// Shape-checked first: the relay signs with this room's key, which is
+// re-derived from the body's own nonce/roster/machines (see ROOM_WEBHOOK_KEY)
+// and MATCHMAKER_API_KEY - the relay never has the api key itself.
+async function verifiedWebhookBody<T extends z.infer<typeof roomCompleteCaster>>(
+  c: Context<{ Bindings: Env }>, caster: z.ZodType<T>,
+): Promise<T | Response> {
   const signature = c.req.header("x-signature");
   if (!signature) return c.json({ error: "Invalid signature" }, 400);
   const body = await c.req.json().catch(() => null);
-  if (body === null) return c.json({ error: "Invalid request body" }, 400);
-  const valid = await SIGNATURE.SYMMETRIC.verifySignature(
-    c.env.MATCHMAKER_API_KEY as SymmetricKey, canonicalJSONStringify(body), signature,
+  const parsed = caster.safeParse(body);
+  if (!parsed.success) return c.json({ error: "Invalid request body" }, 400);
+  const valid = await ROOM_WEBHOOK_KEY.verifyWebhook(
+    c.env.MATCHMAKER_API_KEY as SymmetricSignatureKey, body, signature,
   );
   if (!valid) return c.json({ error: "Invalid signature" }, 401);
-  return body;
+  if (parsed.data.timestamp < Date.now() - MAX_WEBHOOK_AGE_MS) return c.json({ error: "Request too old" }, 400);
+  return parsed.data;
 }
 
 app.get("/health", (c) => c.json({ status: "ok" }));
@@ -92,13 +101,10 @@ app.get("/network-check", async (c) => {
 });
 
 app.post("/webhook/room-complete", async (c) => {
-  const body = await verifiedWebhookBody(c);
+  const body = await verifiedWebhookBody(c, roomCompleteCaster);
   if (body instanceof Response) return body;
-  const parsed = roomCompleteCaster.safeParse(body);
-  if (!parsed.success) return c.json({ error: "Invalid request body" }, 400);
-  if (parsed.data.timestamp < Date.now() - MAX_WEBHOOK_AGE_MS) return c.json({ error: "Request too old" }, 400);
 
-  const { roomId, machines } = parsed.data;
+  const { roomId, machines } = body;
   await roomStub(c, roomId).fetch(`https://rendezvous/machines?roomId=${encodeURIComponent(roomId)}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ machines }),
   });
@@ -106,13 +112,10 @@ app.post("/webhook/room-complete", async (c) => {
 });
 
 app.post("/webhook/room-failure", async (c) => {
-  const body = await verifiedWebhookBody(c);
+  const body = await verifiedWebhookBody(c, roomFailureCaster);
   if (body instanceof Response) return body;
-  const parsed = roomFailureCaster.safeParse(body);
-  if (!parsed.success) return c.json({ error: "Invalid request body" }, 400);
-  if (parsed.data.timestamp < Date.now() - MAX_WEBHOOK_AGE_MS) return c.json({ error: "Request too old" }, 400);
 
-  const { roomId, failedReason } = parsed.data;
+  const { roomId, failedReason } = body;
   await roomStub(c, roomId).fetch(`https://rendezvous/failure?roomId=${encodeURIComponent(roomId)}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: failedReason }),
   });

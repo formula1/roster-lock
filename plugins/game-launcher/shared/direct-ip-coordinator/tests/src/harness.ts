@@ -6,7 +6,7 @@ import { vi } from "vitest";
 import { dirname, join } from "node:path";
 import { WebSocketServer, WebSocket as WS, RawData } from "ws";
 import { unstable_startWorker } from "wrangler";
-import { SIGNATURE, SymmetricSignatureKey, canonicalJSONStringify } from "@roster-lock/utils";
+import { SIGNATURE, ROOM_WEBHOOK_KEY, SymmetricSignatureKey, canonicalJSONStringify } from "@roster-lock/utils";
 import { negotiateDirectConnection } from "@roster-lock/direct-ip-coordinator";
 import type { HostPreference } from "@roster-lock/direct-ip-coordinator-types";
 
@@ -67,13 +67,19 @@ export async function startCoordinator(): Promise<Coordinator> {
         machines: players.map((player) => ({
           machineId: player.machineId, publicKey: player.publicKey, displayName: player.machineId, playerCount: 1,
         })),
+        webhookKeyNonce: ROOM_WEBHOOK_KEY.generateNonce(),
         timestamp: Date.now(),
       };
+      // The per-room key a matchmaker would hand relay-server, which signs
+      // the webhook with it.
+      const roomKey = await ROOM_WEBHOOK_KEY.derive(apiKey as SymmetricSignatureKey, {
+        nonce: body.webhookKeyNonce, rosterConfigHash: body.rosterConfigHash, machines: body.machines,
+      });
       const response = await fetch(new URL("/webhook/room-complete", url), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-signature": await SIGNATURE.SYMMETRIC.createSignature(apiKey as SymmetricSignatureKey, canonicalJSONStringify(body)),
+          "x-signature": await SIGNATURE.SYMMETRIC.createSignature(roomKey, canonicalJSONStringify(body)),
         },
         body: JSON.stringify(body),
       });
