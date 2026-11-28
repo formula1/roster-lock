@@ -3,6 +3,7 @@ import type { ConnectionConfig, ConnectionModeOption, StartGameArgs } from "@ros
 import { SIGNATURE } from "@roster-lock/utils";
 import { DIRECT_IP_COORDINATOR, HOST_PREFERENCES, HostPreference } from "@roster-lock/direct-ip-coordinator-types";
 import { negotiateDirectConnection } from "./negotiate";
+import { checkNetwork } from "./networkCheck";
 
 type PrivateKey = Parameters<typeof SIGNATURE.ASYMMETRIC.createSignature>[0];
 
@@ -43,6 +44,14 @@ export const directIpConnectionMode: ConnectionModeOption<DirectIpUserArgs> = {
     additionalProperties: false,
   },
   defaultArgs: { hostPort: DEFAULT_HOST_PORT, hostPreference: "Willing to Host" },
+  // The network check (./networkCheck): can the coordinator reach this
+  // machine's hosting port (signed, when the coordinator signs), and does
+  // UDP/STUN work for a peer-to-peer tunnel. Resolves with a NetworkReport.
+  // The port is held open for the check, so nothing else may be using it.
+  testConnection: (config) => checkNetwork({
+    coordinatorUrl: config.url,
+    port: readUserArgs(config.userArgs).hostPort,
+  }),
 };
 
 // Connects this machine through the direct-IP coordinator for a game

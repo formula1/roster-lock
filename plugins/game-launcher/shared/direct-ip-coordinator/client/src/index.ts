@@ -11,10 +11,13 @@
 //     role: host (listen on `port`) or client (dial `hostIp`:`port`). Call
 //     its close() once the game exits.
 //
+// directIpConnectionMode.testConnection is the network check: can this
+// machine be reached on its hosting port (signed by the coordinator), and
+// what its NAT looks like - a NetworkReport. match-agent runs it when a
+// matchmaker asks (the testConnection bridge request) and hands the report
+// back untouched; checkNetwork is the same check without the mode around it.
+//
 // For match-agent:
-//   checkNetwork(options) - on joining a room: can this machine be reached
-//     on its game port (signed by the coordinator), and what its NAT looks
-//     like.
 //   isConnectionFailedError(error) - whether connecting the players failed,
 //     and at which stage (error.stage: "coordinator", "pairing" or "webrtc").
 //
@@ -24,4 +27,5 @@
 export { DIRECT_IP_COORDINATOR, directIpConnectionMode, connectDirectIp } from "./connectionMode";
 export { negotiateDirectConnection } from "./negotiate";
 export { checkNetwork } from "./networkCheck";
+export type { NetworkReport, TcpProof } from "./networkCheck";
 export { isConnectionFailedError } from "./errors";
