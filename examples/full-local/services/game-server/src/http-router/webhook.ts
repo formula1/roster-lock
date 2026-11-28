@@ -1,21 +1,23 @@
 import { Router, json } from 'express';
 import { z, ZodType } from 'zod';
-import { RoomConfig } from '../types';
+import { RoomWebhookPayload, RoomFailureWebhookPayload } from '../types';
 import { WebRTCRoom } from '../WRTCRoom';
 import { HTTPError } from '../utils/errors';
 import { canonicalJSONStringify, SIGNATURE } from '@roster-lock/utils';
 
 type SymmetricKey = Parameters<typeof SIGNATURE.SYMMETRIC.verifySignature>[0];
 
+// The webhook secret this coordinator shares with the matchmaker that
+// delegates to it - the matchmaker hands it to the relay in each create-room
+// call, and the relay signs these webhooks with it.
 const COORDINATOR_API_KEY = process.env.COORDINATOR_API_KEY as SymmetricKey | undefined;
 if(!COORDINATOR_API_KEY) throw new Error("Missing COORDINATOR_API_KEY");
 const MAX_AGE = 60 * 1000; // 1 minute
 
 export const router = Router({ mergeParams: true });
 
-const roomCompleteCaster: ZodType<RoomConfig & { timestamp: number }> = z.object({
+const roomCompleteCaster: ZodType<RoomWebhookPayload> = z.object({
   matchmakerId: z.string(),
-  coordinatorId: z.string(),
   roomId: z.string(),
   rosterConfigHash: z.string(),
   machines: z.array(z.object({
@@ -61,13 +63,8 @@ router.post('/room-complete', json(), async (req, res, next) => {
   }
 });
 
-const roomFailureCaster: ZodType<(
-  & RoomConfig
-  & { timestamp: number }
-  & { failedUser: string, failedReason: string }
-)> = z.object({
+const roomFailureCaster: ZodType<RoomFailureWebhookPayload> = z.object({
   matchmakerId: z.string(),
-  coordinatorId: z.string(),
   roomId: z.string(),
   rosterConfigHash: z.string(),
   machines: z.array(z.object({
@@ -77,7 +74,7 @@ const roomFailureCaster: ZodType<(
     playerCount: z.number(),
   }).strict()),
   timestamp: z.number(),
-  failedUser: z.string(),
+  failedMachine: z.string(),
   failedReason: z.string(),
 }).strict();
 router.post("/room-failure", json(), async (req, res, next)=>{

@@ -70,6 +70,9 @@ services:
     env_file:
       - ./services/env-vars/internal-urls.env
       - ./services/env-vars/match-maker.env
+      # COORDINATOR_API_KEY - the webhook secret this matchmaker hands the
+      # relay for game-coordinator (see matchmaking/src/queue.ts).
+      - ./services/env-vars/game-coordinator.env
     networks:
       - match-lock-network
     depends_on:

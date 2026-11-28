@@ -1,7 +1,7 @@
 /**
  * Fast-iteration script for debugging a match: assumes docker compose
  * services are already up and server-setup has already registered the
- * matchmaker/game-coordinator with the relay (see run.ts for the full
+ * matchmaker with the relay (see run.ts for the full
  * from-scratch orchestration). This just builds+starts match-agent and N
  * game-headless players against whatever is already running, so you don't
  * pay the docker/build/server-setup cost on every debugging iteration.

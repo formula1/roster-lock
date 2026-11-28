@@ -25,17 +25,14 @@ export async function runIntegration(numPlayers: number){
     const piecesFolder = processes.mkTempDir(path.join(os.tmpdir(), "roster-lock-pieces-"));
     await startMatchAgent(processes, { ...MATCH_AGENT_CONFIG, folder: piecesFolder });
 
-    console.log("Registering matchmaker and game coordinator with the relay...");
+    console.log("Registering matchmaker with the relay...");
     await setupServers({
       publicRelayServerUrl: envVars.PUBLIC_RELAY_SERVER_URL,
       publicMatchmakerUrl: envVars.PUBLIC_MATCHMAKER_URL,
-      gameCoordinatorUrl: envVars.GAME_COORDINATOR_URL,
       initialAdminUsername: envVars.INITIAL_ADMIN_USERNAME,
       initialAdminPassword: envVars.INITIAL_ADMIN_PASSWORD,
-      gameCoordinatorId: envVars.GAME_COORDINATOR_ID,
-      coordinatorApiKey: envVars.COORDINATOR_API_KEY,
     });
-    console.log("Server setup complete: matchmaker and game coordinator registered with relay.");
+    console.log("Server setup complete: matchmaker registered with relay.");
 
     await runPlayers(processes, numPlayers, MATCH_AGENT_CONFIG, {
       matchmaker: envVars.PUBLIC_MATCHMAKER_URL,

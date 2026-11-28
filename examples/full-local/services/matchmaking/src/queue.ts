@@ -7,7 +7,16 @@ function getEnv(name: string): string {
 
 const PUBLIC_RELAY_SERVER_URL = getEnv("PUBLIC_RELAY_SERVER_URL");
 const RELAY_SERVER_URL = getEnv("RELAY_SERVER_URL");
-const GAME_COORDINATOR_ID = getEnv("GAME_COORDINATOR_ID");
+// The game coordinator this matchmaker delegates every room to, named in
+// each signed create-room call (the relay doesn't register coordinators).
+// GAME_COORDINATOR_URL is its relay-reachable address; COORDINATOR_API_KEY
+// the webhook secret it shares with this matchmaker.
+const GAME_COORDINATOR_URL = getEnv("GAME_COORDINATOR_URL");
+const GAME_COORDINATOR = {
+  successWebhookUrl: `${GAME_COORDINATOR_URL}/webhook/room-complete`,
+  failureWebhookUrl: `${GAME_COORDINATOR_URL}/webhook/room-failure`,
+  webhookSecret: getEnv("COORDINATOR_API_KEY"),
+};
 
 
 import { LinkedList } from './utils/LinkedList';
@@ -217,7 +226,7 @@ async function createMatch(match: MatchInfo){
     publicKey: publicKey,
     rosterConfigHash: match.rosterConfigHash,
     machines: match.machines,
-    coordinatorId: GAME_COORDINATOR_ID,
+    coordinator: GAME_COORDINATOR,
   });
 
 
@@ -226,7 +235,7 @@ async function createMatch(match: MatchInfo){
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       ...match,
-      coordinatorId: GAME_COORDINATOR_ID,
+      coordinator: GAME_COORDINATOR,
       publicKey: publicKey,
       signature: signiture,
     } satisfies CreateRoomBody)

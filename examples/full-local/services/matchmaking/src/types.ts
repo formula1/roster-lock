@@ -11,7 +11,13 @@ export type CreateRoomBody = {
 
   rosterConfigHash: string;
   machines: RoomMachine[];
-  coordinatorId: string;
+  // The game coordinator this matchmaker delegates to - the relay doesn't
+  // register coordinators, it trusts the one a registered matchmaker names.
+  coordinator: {
+    successWebhookUrl: string;
+    failureWebhookUrl?: string;
+    webhookSecret: string;
+  };
 
   publicKey: string;
   signature: string;

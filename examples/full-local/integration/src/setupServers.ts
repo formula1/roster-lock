@@ -5,11 +5,8 @@ import { loadEnvVars, requireEnv } from "./lib/env";
 export type ServerSetupConfig = {
   publicRelayServerUrl: string,
   publicMatchmakerUrl: string,
-  gameCoordinatorUrl: string,
   initialAdminUsername: string,
   initialAdminPassword: string,
-  gameCoordinatorId: string,
-  coordinatorApiKey: string,
 };
 
 export async function runServers(){
@@ -20,11 +17,8 @@ export async function runServers(){
   const serversConfig = {
     publicRelayServerUrl: envVars.PUBLIC_RELAY_SERVER_URL,
     publicMatchmakerUrl: envVars.PUBLIC_MATCHMAKER_URL,
-    gameCoordinatorUrl: envVars.GAME_COORDINATOR_URL,
     initialAdminUsername: envVars.INITIAL_ADMIN_USERNAME,
     initialAdminPassword: envVars.INITIAL_ADMIN_PASSWORD,
-    gameCoordinatorId: envVars.GAME_COORDINATOR_ID,
-    coordinatorApiKey: envVars.COORDINATOR_API_KEY,
   }
   try {
     await dockerComposeUp();
@@ -72,14 +66,8 @@ export async function setupServers(config: ServerSetupConfig){
 
   const { publicKey } = await getMatchMakerPublicKey(config);
   await ensureMatchMakerRegistered(config, jwt, { name: "Simple Battle Matchmaking", publicKey });
-
-  await ensureGameCoordinatorRegistered(config, jwt, {
-    id: config.gameCoordinatorId,
-    name: "Simple WebRTC Connector",
-    success_webhook_url: `${config.gameCoordinatorUrl}/webhook/room-complete`,
-    failure_webhook_url: `${config.gameCoordinatorUrl}/webhook/room-failure`,
-    api_key: config.coordinatorApiKey,
-  })
+  // The game coordinator needs no registration: the matchmaker names it
+  // (webhook URLs + shared secret) in each signed create-room call.
 }
 
 async function loginIntoRelayRoom(config: ServerSetupConfig, body: { username: string, password: string }){
@@ -148,53 +136,6 @@ async function addMatchMakerToRelay(config: ServerSetupConfig, jwt: string, body
   const json = await response.json();
   if(!response.ok) throw new ErrorWithDetails("Failed to add matchmaker to relay", json);
   return json as { id: string, name: string, publicKey: string };
-}
-
-// game_coordinators.id is the PRIMARY KEY and .name is also UNIQUE, and this
-// always registers under the same fixed id/name - same story as
-// ensureMatchMakerRegistered above. Webhook URLs and the API key are static
-// (derived from env vars), so an existing registration is always equivalent
-// to what this run would send - just reuse it.
-async function ensureGameCoordinatorRegistered(config: ServerSetupConfig, jwt: string,
-  body: {
-    id: string, name: string,
-    success_webhook_url: string, failure_webhook_url: string,
-    api_key: string
-  }
-){
-  const existing = await getGameCoordinator(config, jwt, body.id);
-  if(existing) return existing;
-  return addGameCoordinatorToRelay(config, jwt, body);
-}
-
-async function getGameCoordinator(config: ServerSetupConfig, jwt: string, id: string){
-  const response = await fetch(`${config.publicRelayServerUrl}/api/v1/game-coordinator/${id}`, {
-    headers: { "Authorization": `Bearer ${jwt}` },
-  })
-  if(response.status === 404) return null;
-  const json = await response.json();
-  if(!response.ok) throw new ErrorWithDetails("Failed to look up game coordinator", json);
-  return json as { id: string, name: string };
-}
-
-async function addGameCoordinatorToRelay(config: ServerSetupConfig, jwt: string,
-  body: {
-    id: string, name: string,
-    success_webhook_url: string, failure_webhook_url: string,
-    api_key: string
-  }
-){
-  const response = await fetch(`${config.publicRelayServerUrl}/api/v1/game-coordinator`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": `Bearer ${jwt}`,
-    },
-    body: JSON.stringify(body),
-  })
-  const json = await response.json();
-  if(!response.ok) throw new ErrorWithDetails("Failed to add game coordinator to relay", json);
-  return json as { id: string, name: string };
 }
 
 class ErrorWithDetails {
