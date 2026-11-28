@@ -93,7 +93,7 @@ CMD ["sh", "-c", "\
     [ -n \"$IKEMEN_COORDINATOR_TYPE\" ] && echo \"IKEMEN_COORDINATOR_TYPE=$IKEMEN_COORDINATOR_TYPE\"; \
     [ -n \"$IKEMEN_COORDINATOR_URL\" ] && echo \"IKEMEN_COORDINATOR_URL=$IKEMEN_COORDINATOR_URL\"; \
     [ -n \"$IKEMEN_COORDINATOR_WEBHOOK_URL\" ] && echo \"IKEMEN_COORDINATOR_WEBHOOK_URL=$IKEMEN_COORDINATOR_WEBHOOK_URL\"; \
-    [ -n \"$COORDINATOR_API_KEY\" ] && echo \"IKEMEN_COORDINATOR_WEBHOOK_SECRET=$COORDINATOR_API_KEY\"; \
+    [ -n \"$COORDINATOR_API_KEY\" ] && echo \"IKEMEN_COORDINATOR_API_KEY=$COORDINATOR_API_KEY\"; \
     true; \
   } > .dev.vars && \
   npx wrangler d1 execute roster-lock-titled-room-db --local --file=./src/db/schema.sql && \

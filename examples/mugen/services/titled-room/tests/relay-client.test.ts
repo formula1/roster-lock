@@ -22,7 +22,8 @@ const ARGS = {
   machines: [{ machineId: "m1", publicKey: "pk1", displayName: "P1", playerCount: 1 }],
   coordinator: {
     successWebhookUrl: "http://coordinator.example.com/webhook/room-complete",
-    webhookSecret: "test-webhook-secret-0123456789abcdefABCDEF",
+    webhookKey: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    webhookKeyNonce: "nonce-0123456789abcdef",
   },
 };
 

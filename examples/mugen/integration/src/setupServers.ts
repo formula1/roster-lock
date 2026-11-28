@@ -19,7 +19,7 @@ export function dockerComposeDown(){
 /**
  * Registers titled-room as a matchmaker with relay-room's admin API. The
  * direct-ip-coordinator needs no registration - titled-room names it (webhook
- * URLs + the shared COORDINATOR_API_KEY as webhook secret) in each signed
+ * URLs + a per-room key derived from the shared COORDINATOR_API_KEY) in each signed
  * create-room call, and relay-room trusts it on titled-room's word.
  * titled-room itself no longer has
  * an admin API of its own - which game launcher it allows (ikemen-go, the

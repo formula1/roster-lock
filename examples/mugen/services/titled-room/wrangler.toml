@@ -47,7 +47,8 @@ PUBLIC_RELAY_SERVER_URL = "http://localhost:8788"
 # ikemen-go's game coordinator - see game-launchers.ts's gameCoordinatorFor.
 # Required: set IKEMEN_COORDINATOR_TYPE, IKEMEN_COORDINATOR_URL and
 # IKEMEN_COORDINATOR_WEBHOOK_URL (see examples/mugen's internal-urls.env), and
-# IKEMEN_COORDINATOR_WEBHOOK_SECRET via `wrangler secret put` (it must match
-# the coordinator's MATCHMAKER_API_KEY) - without them rooms
+# IKEMEN_COORDINATOR_API_KEY via `wrangler secret put` (it must match
+# the coordinator's MATCHMAKER_API_KEY; the relay only ever gets per-room keys
+# derived from it) - without them rooms
 # can't be created. The coordinator isn't registered with relay-server; this
 # matchmaker names it in each create-room call.

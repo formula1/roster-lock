@@ -33,8 +33,9 @@ export interface Env {
   // The relay server doesn't register coordinators - this matchmaker names
   // its own in each create-room call: IKEMEN_COORDINATOR_WEBHOOK_URL is the
   // base URL the relay POSTs room-complete/room-failure webhooks to, and
-  // IKEMEN_COORDINATOR_WEBHOOK_SECRET the secret (shared with the
-  // coordinator) the relay signs them with. IKEMEN_COORDINATOR_TYPE is
+  // IKEMEN_COORDINATOR_API_KEY the api key shared with the coordinator - the
+  // relay never gets it, only a per-room key derived from it to sign those
+  // webhooks with (see relayCoordinatorFor). IKEMEN_COORDINATOR_TYPE is
   // which kind it is (one of ikemen-go's
   // supportedConnectionModes, e.g. "direct-ip") - the matchmaker's choice,
   // so a deployment can run, say, a ranked one through a different
@@ -44,7 +45,7 @@ export interface Env {
   IKEMEN_COORDINATOR_TYPE?: string;
   IKEMEN_COORDINATOR_URL?: string;
   IKEMEN_COORDINATOR_WEBHOOK_URL?: string;
-  IKEMEN_COORDINATOR_WEBHOOK_SECRET?: string;
+  IKEMEN_COORDINATOR_API_KEY?: string;
 }
 
 // Opaque login-identity string handed back by whichever auth backend a

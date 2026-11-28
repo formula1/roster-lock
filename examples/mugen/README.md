@@ -38,7 +38,8 @@ This will:
 4. Register titled-room as a matchmaker with relay-room's admin API. The
    direct-ip-coordinator isn't registered: relay-room trusts whatever
    coordinator a registered matchmaker names in its signed create-room call
-   (webhook URLs plus a webhook secret the two share). titled-room itself has
+   (webhook URLs plus a per-room key derived from an api key the two share,
+   so relay-room never holds the api key itself). titled-room itself has
    no admin API of its own - it only ever offers ikemen-go, so which game
    launcher it allows and its coordinator are hardcoded/env-configured (see
    `examples/mugen/services/titled-room/src/game-launchers.ts`,

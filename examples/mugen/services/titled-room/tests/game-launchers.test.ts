@@ -3,7 +3,12 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { RosterLockV1Config } from "@roster-lock/types";
 import { IKEMEN_ENGINE_PIECE_DEFINITIONS } from "@roster-lock/game-launcher-ikemen-go/engine-config";
-import { assertGameLauncherAllowed, assertGameConfigValid, gameCoordinatorFor, IKEMEN_PLUGIN_NAME } from "../src/game-launchers";
+import {
+  assertGameLauncherAllowed, assertGameConfigValid, gameCoordinatorFor, relayCoordinatorFor, IKEMEN_PLUGIN_NAME,
+} from "../src/game-launchers";
+import { ROOM_WEBHOOK_KEY, SIGNATURE } from "@roster-lock/utils";
+
+const API_KEY = SIGNATURE.SYMMETRIC.generateKey();
 import { Env } from "../src/types";
 
 function makeEnv(overrides: Partial<Env> = {}): Env {
@@ -84,27 +89,48 @@ describe("gameCoordinatorFor", () => {
     const env = makeEnv({
       IKEMEN_COORDINATOR_TYPE: "direct-ip", IKEMEN_COORDINATOR_URL: "http://localhost:7446",
       IKEMEN_COORDINATOR_WEBHOOK_URL: "http://direct-ip-coordinator:80",
-      IKEMEN_COORDINATOR_WEBHOOK_SECRET: "secret",
+      IKEMEN_COORDINATOR_API_KEY: API_KEY,
     });
     await expect(gameCoordinatorFor(env, IKEMEN_PLUGIN_NAME)).resolves.toEqual({
       type: "direct-ip", url: "http://localhost:7446",
-      relay: {
-        successWebhookUrl: "http://direct-ip-coordinator:80/webhook/room-complete",
-        failureWebhookUrl: "http://direct-ip-coordinator:80/webhook/room-failure",
-        webhookSecret: "secret",
-      },
+      webhookUrl: "http://direct-ip-coordinator:80", apiKey: API_KEY,
     });
   });
 
-  it("throws when the public URL is set but the webhook secret is missing", async () => {
+  it("throws when the public URL is set but the api key is missing", async () => {
     const env = makeEnv({
       IKEMEN_COORDINATOR_TYPE: "direct-ip", IKEMEN_COORDINATOR_URL: "http://localhost:7446",
       IKEMEN_COORDINATOR_WEBHOOK_URL: "http://direct-ip-coordinator:80",
     });
-    await expect(gameCoordinatorFor(env, IKEMEN_PLUGIN_NAME)).rejects.toThrow(/IKEMEN_COORDINATOR_WEBHOOK_SECRET/);
+    await expect(gameCoordinatorFor(env, IKEMEN_PLUGIN_NAME)).rejects.toThrow(/IKEMEN_COORDINATOR_API_KEY/);
   });
 
   it("throws for a plugin name other than ikemen-go", async () => {
     await expect(gameCoordinatorFor(makeEnv(), "some-other-plugin")).rejects.toThrow(/No game-launcher config/);
+  });
+});
+
+describe("relayCoordinatorFor", () => {
+  const coordinator = { type: "direct-ip", url: "http://localhost:7446", webhookUrl: "http://direct-ip-coordinator:80", apiKey: API_KEY };
+  const room = {
+    rosterConfigHash: "roster-hash",
+    machines: [{ machineId: "m1", publicKey: "pk1", displayName: "P1", playerCount: 1 }],
+  };
+
+  it("hands the relay a key derived for this room, never the api key", async () => {
+    const relay = await relayCoordinatorFor(coordinator, room);
+    expect(relay.successWebhookUrl).toBe("http://direct-ip-coordinator:80/webhook/room-complete");
+    expect(relay.failureWebhookUrl).toBe("http://direct-ip-coordinator:80/webhook/room-failure");
+    expect(relay.webhookKey).not.toBe(API_KEY);
+    expect(JSON.stringify(relay)).not.toContain(API_KEY);
+    expect(relay.webhookKey).toBe(await ROOM_WEBHOOK_KEY.derive(API_KEY, {
+      nonce: relay.webhookKeyNonce, rosterConfigHash: room.rosterConfigHash, machines: room.machines,
+    }));
+  });
+
+  it("uses a fresh nonce (and so a fresh key) per room", async () => {
+    const [a, b] = await Promise.all([relayCoordinatorFor(coordinator, room), relayCoordinatorFor(coordinator, room)]);
+    expect(a.webhookKeyNonce).not.toBe(b.webhookKeyNonce);
+    expect(a.webhookKey).not.toBe(b.webhookKey);
   });
 });

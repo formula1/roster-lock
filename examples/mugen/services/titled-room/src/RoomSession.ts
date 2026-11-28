@@ -3,7 +3,7 @@ import { createShaFromJSON } from "@roster-lock/utils";
 import { RoomMachine } from "@roster-lock/types";
 import { Env, RoomData, RoomParticipant, PublicUserProfile } from "./types";
 import { createRelayRoom } from "./relay-client";
-import { gameCoordinatorFor, GameCoordinatorConfig } from "./game-launchers";
+import { gameCoordinatorFor, relayCoordinatorFor, GameCoordinatorConfig } from "./game-launchers";
 
 type JoinRequest = PublicUserProfile & { machineId: string };
 type WebSocketSession = { userId: string; identifier: string };
@@ -274,11 +274,12 @@ export class RoomSession implements DurableObject {
 
       let relay: { roomId: string };
       try {
+        const rosterConfigHash = await createShaFromJSON(room.rosterConfig);
         relay = await createRelayRoom(this.env, {
           rosterConfig: room.rosterConfig,
-          rosterConfigHash: await createShaFromJSON(room.rosterConfig),
+          rosterConfigHash,
           machines,
-          coordinator: coordinator.relay,
+          coordinator: await relayCoordinatorFor(coordinator, { rosterConfigHash, machines }),
         });
       } catch (e) {
         const message = (e as Error).message;

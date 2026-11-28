@@ -21,7 +21,7 @@ program
 
 program
   .command("server-setup")
-  .description("docker compose up, then register titled-room/direct-ip-coordinator with relay-room's admin API (assumes docker services aren't already up)")
+  .description("docker compose up, then register titled-room as a matchmaker with relay-room's admin API (assumes docker services aren't already up)")
   .action(async ()=>{
     await dockerComposeUp();
     await setupServers();
