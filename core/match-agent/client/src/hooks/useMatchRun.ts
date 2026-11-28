@@ -56,7 +56,7 @@ export type MatchRunState = {
 
 function initialState(ownPublicKey: string): MatchRunState {
   return {
-    phase: "downloading", error: null, roomState: null, ownPublicKey, machines: [], downloads: {}, overall: 0,
+    phase: "selecting", error: null, roomState: null, ownPublicKey, machines: [], downloads: {}, overall: 0,
   };
 }
 
@@ -158,7 +158,18 @@ export function useMatchRun(
     };
 
     setState(initialState(ownPublicKey));
-    latestCallbacks.current.onStatus({ relayRoomId, status: "downloading" });
+    latestCallbacks.current.onStatus({ relayRoomId, status: "selecting" });
+    // match-agent's room starts at "user-selection" and only reaches
+    // "user-download" once runSelection (which may run the roster's
+    // untrusted selection scripts) has produced the final selection.
+    let selecting = true;
+    const onState = (roomState: string) => {
+      update((prev) => ({ ...prev, roomState }));
+      if (selecting && (roomState === "user-download" || roomState === "all-download")) {
+        selecting = false;
+        setPhase("downloading");
+      }
+    };
 
     // Subscribed before the game starts so a result can't slip past between
     // the start response and the subscription. The snapshot's `result` is the
@@ -212,7 +223,7 @@ export function useMatchRun(
 
     syncDownloadOverWebSocket(
       request, authCode,
-      { onState: (roomState) => update((prev) => ({ ...prev, roomState })), onDownloadProgress, onMachines },
+      { onState, onDownloadProgress, onMachines },
       agentUrl,
     )
       .catch((e) => { throw new Error(`syncDownloadOverWebSocket (match-agent ${agentUrl}) failed: ${(e as Error).message}`); })

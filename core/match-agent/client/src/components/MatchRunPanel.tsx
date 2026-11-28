@@ -2,6 +2,7 @@ import { MatchPhase, MatchRunState } from "../hooks/useMatchRun";
 import { RelayRoomStatus } from "./RelayRoomStatus";
 
 const PHASE_LABELS: Record<MatchPhase, string> = {
+  selecting: "Agreeing on selections",
   downloading: "Downloading",
   starting: "Starting the game...",
   playing: "Match in progress - the game is running in its own window",
@@ -11,6 +12,17 @@ const PHASE_LABELS: Record<MatchPhase, string> = {
 
 export function matchPhaseLabel(phase: MatchPhase): string {
   return PHASE_LABELS[phase];
+}
+
+// match-agent's room states (room-handler-bridge/steps.ts) during selection.
+const SELECTION_STATE_LABELS: Record<string, string> = {
+  "user-selection": "Sending your encrypted selections...",
+  "all-selection-for-user-decryption": "Exchanging decryption keys...",
+  "all-decryption-for-user-final": "Resolving the final selection (may run the roster's selection scripts)...",
+};
+
+function roomStateLabel(roomState: string): string {
+  return SELECTION_STATE_LABELS[roomState] ?? roomState;
 }
 
 // The download/start progress for the match pages/MatchMaking is running
@@ -24,7 +36,7 @@ export function MatchRunPanel({ run, onHide }: { run: MatchRunState, onHide: () 
         <button type="button" onClick={onHide}>Hide</button>
       </div>
       {run.error && <p className="error">{run.error}</p>}
-      {run.phase === "downloading" && run.roomState && <p>{run.roomState}</p>}
+      {(run.phase === "selecting" || run.phase === "downloading") && run.roomState && <p>{roomStateLabel(run.roomState)}</p>}
       <RelayRoomStatus run={run} />
     </div>
   );
