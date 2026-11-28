@@ -94,6 +94,9 @@ export const PLUGIN_TYPE_VALIDATORS: Record<PluginType, (p: Record<string, unkno
         throw new Error(`"supportedConnectionModes.${type}.userArgs" should be a JSON Schema (use {} if it takes none)`);
       }
       if(!("defaultArgs" in m)) throw new Error(`"supportedConnectionModes.${type}.defaultArgs" should be set`);
+      if(typeof m.testConnection !== "undefined" && typeof m.testConnection !== "function"){
+        throw new Error(`"supportedConnectionModes.${type}.testConnection" should be a function when set`);
+      }
     }
     if(typeof p.engineSha !== "string") throw new Error("\"engineSha\" should be a string");
     if(typeof p.gameConfigSchema === "undefined") throw new Error("\"gameConfigSchema\" should be set (use {} if the game takes no shared config)");

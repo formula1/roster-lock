@@ -166,7 +166,14 @@ export interface IGameLauncher {
     pluginName: string, binaryLocation: string, target: PlatformTarget,
     connectionSetup: ConnectionSetup, request: StartGameRequest
   ): Promise<GameProcessHandle>,
+  // Runs the connection mode's own testConnection (if it has one) against
+  // the setup, with this machine's userArgs for it - the same ones startGame
+  // would use. The result is the coordinator's, untouched. Throws a
+  // ConnectionSetupError the same way startGame does.
+  testConnection(pluginName: string, connectionSetup: ConnectionSetup): Promise<ConnectionTestResult>,
 }
+
+export type ConnectionTestResult = { tested: false } | { tested: true, result: unknown };
 
 export class GameLauncher implements IGameLauncher {
   constructor(private pluginManager: PluginManager){}
@@ -335,6 +342,14 @@ export class GameLauncher implements IGameLauncher {
     handle.onCrash(()=>{ cleanup(); });
 
     return handle;
+  }
+
+  async testConnection(pluginName: string, connectionSetup: ConnectionSetup): Promise<ConnectionTestResult> {
+    const plugin = await this.moduleFor(pluginName);
+    const connectionConfig = await this.resolveConnectionConfig(pluginName, plugin, connectionSetup);
+    const mode = plugin.supportedConnectionModes[connectionSetup.type];
+    if(!mode.testConnection) return { tested: false };
+    return { tested: true, result: await mode.testConnection(connectionConfig) };
   }
 
   // The matchmaker's ConnectionSetup plus this machine's userArgs for that
