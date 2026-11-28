@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { createKeyedThrottle, createKeyedRateGate } from "../src/throttle";
+import { createKeyedThrottle, createKeyedRateGate, rateGateAllow } from "../src/throttle";
 
 describe("createKeyedThrottle", () => {
   beforeEach(() => { vi.useFakeTimers(); });
@@ -78,5 +78,30 @@ describe("createKeyedRateGate", () => {
     expect(gate.allow("b")).toBe(true);
     vi.advanceTimersByTime(200);
     expect(gate.allow("a")).toBe(true);
+  });
+});
+
+describe("rateGateAllow", () => {
+  it("gates per key from the state it is given", () => {
+    let r = rateGateAllow(undefined, "a", 200, 1000);
+    expect(r.allowed).toBe(true);
+    r = rateGateAllow(r.state, "a", 200, 1100);
+    expect(r.allowed).toBe(false);
+    r = rateGateAllow(r.state, "b", 200, 1100);
+    expect(r.allowed).toBe(true);
+    r = rateGateAllow(r.state, "a", 200, 1200);
+    expect(r.allowed).toBe(true);
+  });
+
+  it("prunes entries whose window has passed", () => {
+    let r = rateGateAllow(undefined, "a", 200, 1000);
+    r = rateGateAllow(r.state, "b", 200, 1300);
+    expect(r.state).toEqual({ b: 1300 });
+  });
+
+  it("survives a JSON round-trip (attachment storage)", () => {
+    const first = rateGateAllow(undefined, "a", 200, 1000);
+    const restored = JSON.parse(JSON.stringify(first.state));
+    expect(rateGateAllow(restored, "a", 200, 1050).allowed).toBe(false);
   });
 });

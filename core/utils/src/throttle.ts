@@ -91,17 +91,34 @@ export function createKeyedThrottle<T>(
 // `minIntervalMs` a little under the senders' interval to leave room for
 // network jitter.
 export function createKeyedRateGate(minIntervalMs: number){
-  const lastAllowed = new Map<string, number>();
+  let lastAllowed: RateGateState = {};
   return {
     allow(key: string){
-      const now = Date.now();
-      const prev = lastAllowed.get(key);
-      if(prev !== undefined && now - prev < minIntervalMs) return false;
-      lastAllowed.set(key, now);
-      return true;
+      const result = rateGateAllow(lastAllowed, key, minIntervalMs);
+      lastAllowed = result.state;
+      return result.allowed;
     },
     forget(key: string){
-      lastAllowed.delete(key);
+      delete lastAllowed[key];
     },
   };
+}
+
+// Stateless form of createKeyedRateGate for callers that have to keep the
+// state somewhere serializable (e.g. a Durable Object's WebSocket
+// attachment, so it survives hibernation). Takes the previous state, returns
+// whether `key` may pass plus the state to store. Entries older than
+// `minIntervalMs` are pruned on every call - they can no longer block
+// anything - so the state only ever holds keys seen within the last window.
+export type RateGateState = Record<string, number>;
+export function rateGateAllow(
+  state: RateGateState | undefined, key: string, minIntervalMs: number, now = Date.now(),
+): { allowed: boolean, state: RateGateState }{
+  const next: RateGateState = {};
+  for(const [k, at] of Object.entries(state ?? {})){
+    if(now - at < minIntervalMs) next[k] = at;
+  }
+  if(key in next) return { allowed: false, state: next };
+  next[key] = now;
+  return { allowed: true, state: next };
 }
