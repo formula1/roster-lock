@@ -1,4 +1,4 @@
-import { ChangeEvent, useEffect, useRef, useState } from "react";
+import { ChangeEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { useMatchAgent } from "../../context/MatchAgentContext";
 import { useIdentity } from "../../context/IdentityContext";
 import { useJoinSettings } from "../../context/JoinSettingsContext";
@@ -14,6 +14,11 @@ const STORAGE_KEY = "match-agent-client:matchmaker-url";
 const SAVED_STORAGE_KEY = "match-agent-client:saved-matchmaker-urls";
 
 type SavedMatchmaker = { title: string, url: string };
+
+// The page's own lightboxes - at most one open at a time. The bridge's
+// pendingLightbox (install / selection) is separate since it carries a
+// pending promise, and takes priority over these while it's up.
+type PageLightbox = "games" | "run";
 
 function loadSaved(): Array<SavedMatchmaker> {
   try {
@@ -33,8 +38,8 @@ export function MatchMakingPage() {
   // The match the iframe handed off (initiateRelay). Run here rather than on
   // a page of its own so the iframe stays loaded while the game runs.
   const [session, setSession] = useState<MatchSession | null>(null);
-  const [showRun, setShowRun] = useState(false);
-  const [showGames, setShowGames] = useState(false);
+  const [lightbox, setLightbox] = useState<PageLightbox | null>(null);
+  const closeLightbox = () => setLightbox(null);
 
   // No hosted default: a matchmaker is whatever URL the player enters.
   const [url, setUrl] = useState(() => localStorage.getItem(STORAGE_KEY) || "");
@@ -59,7 +64,7 @@ export function MatchMakingPage() {
       playerSlots,
       onInitiateRelay: (next) => {
         setSession(next);
-        setShowRun(true);
+        setLightbox("run");
       },
     });
 
@@ -67,8 +72,8 @@ export function MatchMakingPage() {
     onStatus: (status) => {
       sendMatchStatus(status);
       // Out of the way once the game window is up; back if something broke.
-      if (status.status === "playing") setShowRun(false);
-      if (status.status === "error") setShowRun(true);
+      if (status.status === "playing") setLightbox((open) => (open === "run" ? null : open));
+      if (status.status === "error") setLightbox("run");
     },
     onTrustedResult: (relayRoomId, result) => sendTrustedResult({ relayRoomId, result }),
   });
@@ -140,6 +145,12 @@ export function MatchMakingPage() {
     setSelectedSaved("");
   };
 
+  const lightboxContent: Record<PageLightbox, ReactNode> = {
+    games: <GameProcessList onHide={closeLightbox} />,
+    run: run && <MatchRunPanel run={run} onHide={closeLightbox} />,
+  };
+  const openLightbox = lightbox && !pendingLightbox ? lightboxContent[lightbox] : null;
+
   return (
     <div className="page">
       <h1>Match Making</h1>
@@ -166,12 +177,12 @@ export function MatchMakingPage() {
         />
         <button type="button" onClick={handleSaveCurrent} disabled={!title.trim()}>Save</button>
         <button type="button" onClick={() => handleConnect()} disabled={!url.trim()}>Connect</button>
-        <button type="button" onClick={() => setShowGames(true)}>Games</button>
+        <button type="button" onClick={() => setLightbox("games")}>Games</button>
       </div>
 
       {errorMessage && <p className="error">{errorMessage}</p>}
 
-      {run && !showRun && <MatchRunBar run={run} onShow={() => setShowRun(true)} />}
+      {run && lightbox !== "run" && <MatchRunBar run={run} onShow={() => setLightbox("run")} />}
 
       {connecting && connectedUrl && (
         <div className="matchmaker-frame-wrap">
@@ -186,17 +197,7 @@ export function MatchMakingPage() {
         </div>
       )}
 
-      {showGames && !pendingLightbox && (
-        <Lightbox onClose={() => setShowGames(false)}>
-          <GameProcessList onHide={() => setShowGames(false)} />
-        </Lightbox>
-      )}
-
-      {run && showRun && !showGames && !pendingLightbox && (
-        <Lightbox onClose={() => setShowRun(false)}>
-          <MatchRunPanel run={run} onHide={() => setShowRun(false)} />
-        </Lightbox>
-      )}
+      {openLightbox && <Lightbox onClose={closeLightbox}>{openLightbox}</Lightbox>}
 
       {pendingLightbox?.type === "install" && (
         <Lightbox onClose={cancelInstallLightbox}>
