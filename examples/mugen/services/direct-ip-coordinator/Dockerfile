@@ -35,14 +35,15 @@ EXPOSE 80
 # wrangler dev never reads plain process.env, so the vars a deployment sets
 # (docker-compose `env_file:`) are written to `.dev.vars`, wrangler dev's
 # local secrets file:
-#   COORDINATOR_API_KEY -> RELAY_GAME_COORDINATOR_API_KEY, the key relay-room
-#     signs this coordinator's webhooks with (registered by setupServers.ts)
+#   COORDINATOR_API_KEY -> MATCHMAKER_API_KEY, the key relay-room
+#     signs this coordinator's webhooks with (titled-room hands it to
+#     relay-room in each create-room call)
 #   COORDINATOR_SIGNING_KEY (optional) - signs /network-check results
 #   ICE_SERVERS (optional) - overrides wrangler.toml's STUN servers
 # (`true` ends the list so an unset optional var doesn't fail the group.)
 CMD ["sh", "-c", "\
   { \
-    echo \"RELAY_GAME_COORDINATOR_API_KEY=$COORDINATOR_API_KEY\"; \
+    echo \"MATCHMAKER_API_KEY=$COORDINATOR_API_KEY\"; \
     [ -n \"$COORDINATOR_SIGNING_KEY\" ] && echo \"COORDINATOR_SIGNING_KEY=$COORDINATOR_SIGNING_KEY\"; \
     [ -n \"$ICE_SERVERS\" ] && echo \"ICE_SERVERS=$ICE_SERVERS\"; \
     true; \

@@ -90,9 +90,10 @@ CMD ["sh", "-c", "\
     [ -n \"$MATCHMAKER_PUBLIC_KEY\" ] && echo \"MATCHMAKER_PUBLIC_KEY=$MATCHMAKER_PUBLIC_KEY\"; \
     [ -n \"$MATCHMAKER_SECRET_KEY\" ] && echo \"MATCHMAKER_SECRET_KEY=$MATCHMAKER_SECRET_KEY\"; \
     [ -n \"$AUTH_SERVICE_URL\" ] && echo \"AUTH_SERVICE_URL=$AUTH_SERVICE_URL\"; \
-    [ -n \"$GAME_COORDINATOR_ID\" ] && echo \"GAME_COORDINATOR_ID=$GAME_COORDINATOR_ID\"; \
     [ -n \"$IKEMEN_COORDINATOR_TYPE\" ] && echo \"IKEMEN_COORDINATOR_TYPE=$IKEMEN_COORDINATOR_TYPE\"; \
     [ -n \"$IKEMEN_COORDINATOR_URL\" ] && echo \"IKEMEN_COORDINATOR_URL=$IKEMEN_COORDINATOR_URL\"; \
+    [ -n \"$IKEMEN_COORDINATOR_WEBHOOK_URL\" ] && echo \"IKEMEN_COORDINATOR_WEBHOOK_URL=$IKEMEN_COORDINATOR_WEBHOOK_URL\"; \
+    [ -n \"$COORDINATOR_API_KEY\" ] && echo \"IKEMEN_COORDINATOR_WEBHOOK_SECRET=$COORDINATOR_API_KEY\"; \
     true; \
   } > .dev.vars && \
   npx wrangler d1 execute roster-lock-titled-room-db --local --file=./src/db/schema.sql && \

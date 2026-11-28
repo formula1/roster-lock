@@ -35,13 +35,16 @@ This will:
    highest-winrate-locally (piece-selection-sort) to record results. Then
    each has ikemen-go download and install Ikemen GO itself (`getBinary`),
    and sets that player's hosting settings - the host "Likes Hosting".
-4. Register titled-room as a matchmaker and direct-ip-coordinator as a game
-   coordinator with relay-room's admin API. titled-room itself has no admin
-   API of its own - it only ever offers ikemen-go, so which game launcher
-   it allows and its coordinator are hardcoded/env-configured (see
-   `examples/mugen/services/titled-room/src/game-launchers.ts` and
-   `services/env-vars/internal-urls.env`'s `GAME_COORDINATOR_ID`/
-   `IKEMEN_COORDINATOR_TYPE`/`IKEMEN_COORDINATOR_URL`).
+4. Register titled-room as a matchmaker with relay-room's admin API. The
+   direct-ip-coordinator isn't registered: relay-room trusts whatever
+   coordinator a registered matchmaker names in its signed create-room call
+   (webhook URLs plus a webhook secret the two share). titled-room itself has
+   no admin API of its own - it only ever offers ikemen-go, so which game
+   launcher it allows and its coordinator are hardcoded/env-configured (see
+   `examples/mugen/services/titled-room/src/game-launchers.ts`,
+   `services/env-vars/internal-urls.env`'s `IKEMEN_COORDINATOR_TYPE`/
+   `IKEMEN_COORDINATOR_URL`/`IKEMEN_COORDINATOR_WEBHOOK_URL`, and
+   `coordinator.env`'s `COORDINATOR_API_KEY`).
 5. Register and log in two simulated players against auth-naive, create/join
    a room on titled-room (one round of `single` - one character a side), make
    a random selection each (`roster-locks/mugen-single.roster-lock.json`),

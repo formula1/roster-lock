@@ -30,16 +30,21 @@ export interface Env {
   // ikemen-go's game coordinator (a direct-IP coordinator,
   // @roster-lock/direct-ip-coordinator-server) - deployment-configured env
   // vars, not admin-managed (see game-launchers.ts's gameCoordinatorFor).
-  // GAME_COORDINATOR_ID is its relay-server registration;
-  // IKEMEN_COORDINATOR_TYPE which kind it is (one of ikemen-go's
+  // The relay server doesn't register coordinators - this matchmaker names
+  // its own in each create-room call: IKEMEN_COORDINATOR_WEBHOOK_URL is the
+  // base URL the relay POSTs room-complete/room-failure webhooks to, and
+  // IKEMEN_COORDINATOR_WEBHOOK_SECRET the secret (shared with the
+  // coordinator) the relay signs them with. IKEMEN_COORDINATOR_TYPE is
+  // which kind it is (one of ikemen-go's
   // supportedConnectionModes, e.g. "direct-ip") - the matchmaker's choice,
   // so a deployment can run, say, a ranked one through a different
   // coordinator; IKEMEN_COORDINATOR_URL the URL players' match-agents
   // connect to. All required - without them rooms can't be created (see
   // gameCoordinatorFor).
-  GAME_COORDINATOR_ID?: string;
   IKEMEN_COORDINATOR_TYPE?: string;
   IKEMEN_COORDINATOR_URL?: string;
+  IKEMEN_COORDINATOR_WEBHOOK_URL?: string;
+  IKEMEN_COORDINATOR_WEBHOOK_SECRET?: string;
 }
 
 // Opaque login-identity string handed back by whichever auth backend a

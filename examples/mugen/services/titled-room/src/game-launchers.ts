@@ -1,5 +1,5 @@
 import { createShaFromJSON } from "@roster-lock/utils";
-import { RosterLockV1Config } from "@roster-lock/types";
+import { RosterLockV1Config, RoomCoordinator } from "@roster-lock/types";
 import { validateGameConfig } from "@roster-lock/game-launcher-ikemen-go/selection-validation";
 import ikemenPackageJson from "@roster-lock/game-launcher-ikemen-go/package.json";
 import { Env } from "./types";
@@ -69,8 +69,10 @@ export async function assertGameConfigValid(
 // The coordinator every player's match-agent connects to once the room
 // starts - learned the same way as relayUrl, via the /room/start
 // response/broadcast. Deployment-configured (env vars), not admin-managed -
-// see wrangler.toml/Dockerfile.
-export type GameCoordinatorConfig = { id: string, type: string, url: string };
+// see wrangler.toml/Dockerfile. `relay` is what this matchmaker hands the
+// relay server when creating the room: coordinators aren't registered with
+// the relay, this (registered) matchmaker vouches for its own.
+export type GameCoordinatorConfig = { type: string, url: string, relay: RoomCoordinator };
 
 // Mandatory: ikemen-go plays over direct-tcp, and direct-tcp always goes
 // through a coordinator - a deployment without one can't run a match, so it
@@ -79,10 +81,22 @@ export async function gameCoordinatorFor(env: Env, pluginName: string): Promise<
   if (pluginName !== IKEMEN_PLUGIN_NAME) {
     throw new Error(`No game-launcher config for "${pluginName}"`);
   }
-  if (!env.GAME_COORDINATOR_ID || !env.IKEMEN_COORDINATOR_TYPE || !env.IKEMEN_COORDINATOR_URL) {
+  if (
+    !env.IKEMEN_COORDINATOR_TYPE || !env.IKEMEN_COORDINATOR_URL
+    || !env.IKEMEN_COORDINATOR_WEBHOOK_URL || !env.IKEMEN_COORDINATOR_WEBHOOK_SECRET
+  ) {
     throw new Error(
-      "This deployment has no game coordinator: set GAME_COORDINATOR_ID, IKEMEN_COORDINATOR_TYPE and IKEMEN_COORDINATOR_URL"
+      "This deployment has no game coordinator: set IKEMEN_COORDINATOR_TYPE, IKEMEN_COORDINATOR_URL, "
+      + "IKEMEN_COORDINATOR_WEBHOOK_URL and IKEMEN_COORDINATOR_WEBHOOK_SECRET"
     );
   }
-  return { id: env.GAME_COORDINATOR_ID, type: env.IKEMEN_COORDINATOR_TYPE, url: env.IKEMEN_COORDINATOR_URL };
+  return {
+    type: env.IKEMEN_COORDINATOR_TYPE,
+    url: env.IKEMEN_COORDINATOR_URL,
+    relay: {
+      successWebhookUrl: `${env.IKEMEN_COORDINATOR_WEBHOOK_URL}/webhook/room-complete`,
+      failureWebhookUrl: `${env.IKEMEN_COORDINATOR_WEBHOOK_URL}/webhook/room-failure`,
+      webhookSecret: env.IKEMEN_COORDINATOR_WEBHOOK_SECRET,
+    },
+  };
 }

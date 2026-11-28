@@ -1,5 +1,5 @@
 import { SIGNATURE } from "@roster-lock/utils";
-import { RoomMachine } from "@roster-lock/types";
+import { RoomMachine, RoomCoordinator } from "@roster-lock/types";
 import { Env } from "./types";
 
 type PrivateKey = Parameters<typeof SIGNATURE.ASYMMETRIC.createSignature>[0];
@@ -14,7 +14,7 @@ export async function createRelayRoom(env: Env, args: {
   rosterConfig: unknown,
   rosterConfigHash: string,
   machines: Array<RoomMachine>,
-  coordinatorId: string | false,
+  coordinator: RoomCoordinator | false,
 }): Promise<{ roomId: string }> {
   if (!env.RELAY_SERVER_URL) {
     throw new Error("RELAY_SERVER_URL is not configured on this deployment");
@@ -28,7 +28,7 @@ export async function createRelayRoom(env: Env, args: {
     publicKey: env.MATCHMAKER_PUBLIC_KEY,
     rosterConfigHash: args.rosterConfigHash,
     machines: args.machines,
-    coordinatorId: args.coordinatorId,
+    coordinator: args.coordinator,
   });
 
   const response = await fetch(`${env.RELAY_SERVER_URL}/api/v1/room`, {
@@ -38,7 +38,7 @@ export async function createRelayRoom(env: Env, args: {
       rosterConfig: args.rosterConfig,
       rosterConfigHash: args.rosterConfigHash,
       machines: args.machines,
-      coordinatorId: args.coordinatorId,
+      coordinator: args.coordinator,
       publicKey: env.MATCHMAKER_PUBLIC_KEY,
       signature,
     }),

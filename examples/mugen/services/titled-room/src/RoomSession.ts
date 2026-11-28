@@ -278,7 +278,7 @@ export class RoomSession implements DurableObject {
           rosterConfig: room.rosterConfig,
           rosterConfigHash: await createShaFromJSON(room.rosterConfig),
           machines,
-          coordinatorId: coordinator.id,
+          coordinator: coordinator.relay,
         });
       } catch (e) {
         const message = (e as Error).message;

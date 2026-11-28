@@ -82,16 +82,26 @@ describe("gameCoordinatorFor", () => {
 
   it("returns the configured coordinator when env vars are set", async () => {
     const env = makeEnv({
-      GAME_COORDINATOR_ID: "coordinator-1", IKEMEN_COORDINATOR_TYPE: "direct-ip", IKEMEN_COORDINATOR_URL: "http://localhost:7446",
+      IKEMEN_COORDINATOR_TYPE: "direct-ip", IKEMEN_COORDINATOR_URL: "http://localhost:7446",
+      IKEMEN_COORDINATOR_WEBHOOK_URL: "http://direct-ip-coordinator:80",
+      IKEMEN_COORDINATOR_WEBHOOK_SECRET: "secret",
     });
     await expect(gameCoordinatorFor(env, IKEMEN_PLUGIN_NAME)).resolves.toEqual({
-      id: "coordinator-1", type: "direct-ip", url: "http://localhost:7446",
+      type: "direct-ip", url: "http://localhost:7446",
+      relay: {
+        successWebhookUrl: "http://direct-ip-coordinator:80/webhook/room-complete",
+        failureWebhookUrl: "http://direct-ip-coordinator:80/webhook/room-failure",
+        webhookSecret: "secret",
+      },
     });
   });
 
-  it("throws when GAME_COORDINATOR_ID is set but the URL is missing", async () => {
-    const env = makeEnv({ GAME_COORDINATOR_ID: "coordinator-1" });
-    await expect(gameCoordinatorFor(env, IKEMEN_PLUGIN_NAME)).rejects.toThrow(/IKEMEN_COORDINATOR_URL/);
+  it("throws when the public URL is set but the webhook secret is missing", async () => {
+    const env = makeEnv({
+      IKEMEN_COORDINATOR_TYPE: "direct-ip", IKEMEN_COORDINATOR_URL: "http://localhost:7446",
+      IKEMEN_COORDINATOR_WEBHOOK_URL: "http://direct-ip-coordinator:80",
+    });
+    await expect(gameCoordinatorFor(env, IKEMEN_PLUGIN_NAME)).rejects.toThrow(/IKEMEN_COORDINATOR_WEBHOOK_SECRET/);
   });
 
   it("throws for a plugin name other than ikemen-go", async () => {

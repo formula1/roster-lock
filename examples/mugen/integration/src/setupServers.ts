@@ -1,7 +1,7 @@
 import { runToCompletion } from "./lib/process-utils";
 import { MUGEN_DIR, ENV_VARS_DIR } from "./constants";
 import { loadEnvVars } from "./lib/env";
-import { loginIntoRelayRoom, ensureMatchMakerRegistered, ensureGameCoordinatorRegistered } from "./lib/relayAdmin";
+import { loginIntoRelayRoom, ensureMatchMakerRegistered } from "./lib/relayAdmin";
 
 export async function dockerComposeUp(){
   console.log("Starting docker compose services (download-provider, relay-room, auth-naive, titled-room, direct-ip-coordinator)...");
@@ -17,13 +17,16 @@ export function dockerComposeDown(){
 }
 
 /**
- * Registers titled-room as a matchmaker and direct-ip-coordinator as a game
- * coordinator with relay-room's admin API. titled-room itself no longer has
+ * Registers titled-room as a matchmaker with relay-room's admin API. The
+ * direct-ip-coordinator needs no registration - titled-room names it (webhook
+ * URLs + the shared COORDINATOR_API_KEY as webhook secret) in each signed
+ * create-room call, and relay-room trusts it on titled-room's word.
+ * titled-room itself no longer has
  * an admin API of its own - which game launcher it allows (ikemen-go, the
  * only one it'll ever offer now that this service lives at
  * examples/mugen/services/titled-room) and its coordinator address are
  * hardcoded/env-configured (see titled-room's own game-launchers.ts and
- * internal-urls.env's GAME_COORDINATOR_ID/IKEMEN_COORDINATOR_URL).
+ * internal-urls.env's IKEMEN_COORDINATOR_URL/IKEMEN_COORDINATOR_WEBHOOK_URL).
  */
 export async function setupServers(){
   const env = loadEnvVars(ENV_VARS_DIR);
@@ -39,15 +42,6 @@ export async function setupServers(){
   await ensureMatchMakerRegistered(publicRelayServerUrl, relayJwt, {
     name: "titled-room-mugen",
     publicKey: requireEnv2(env, "MATCHMAKER_PUBLIC_KEY"),
-  });
-
-  console.log("Registering direct-ip-coordinator as a game coordinator with relay-room...");
-  await ensureGameCoordinatorRegistered(publicRelayServerUrl, relayJwt, {
-    id: requireEnv2(env, "GAME_COORDINATOR_ID"),
-    name: "Ikemen Direct-TCP Coordinator",
-    success_webhook_url: `${requireEnv2(env, "IKEMEN_COORDINATOR_WEBHOOK_URL")}/webhook/room-complete`,
-    failure_webhook_url: `${requireEnv2(env, "IKEMEN_COORDINATOR_WEBHOOK_URL")}/webhook/room-failure`,
-    api_key: requireEnv2(env, "COORDINATOR_API_KEY"),
   });
 
   console.log("Server setup complete.");

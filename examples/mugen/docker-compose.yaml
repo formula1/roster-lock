@@ -91,6 +91,9 @@ services:
     env_file:
       - ./services/env-vars/internal-urls.env
       - ./services/env-vars/titled-room.env
+      # COORDINATOR_API_KEY - the webhook secret titled-room hands relay-room
+      # for direct-ip-coordinator (see game-launchers.ts gameCoordinatorFor).
+      - ./services/env-vars/coordinator.env
     networks:
       - match-lock-network
     depends_on:

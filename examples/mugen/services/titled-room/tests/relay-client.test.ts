@@ -20,7 +20,10 @@ const ARGS = {
   rosterConfig: { engine: { name: "test" } },
   rosterConfigHash: "hash-1",
   machines: [{ machineId: "m1", publicKey: "pk1", displayName: "P1", playerCount: 1 }],
-  coordinatorId: "coordinator-1",
+  coordinator: {
+    successWebhookUrl: "http://coordinator.example.com/webhook/room-complete",
+    webhookSecret: "test-webhook-secret-0123456789abcdefABCDEF",
+  },
 };
 
 describe("createRelayRoom", () => {
@@ -43,7 +46,7 @@ describe("createRelayRoom", () => {
       expect(url).toBe("http://relay.example.com/api/v1/room");
       const body = JSON.parse(init.body);
       expect(body.publicKey).toBe(TEST_KEYS.publicVerificationKey);
-      expect(body.coordinatorId).toBe("coordinator-1");
+      expect(body.coordinator).toEqual(ARGS.coordinator);
       expect(typeof body.signature).toBe("string");
       return new Response(JSON.stringify({ roomId: "relay-room-1" }), { status: 200 });
     });
@@ -59,15 +62,15 @@ describe("createRelayRoom", () => {
     await expect(createRelayRoom(makeEnv(), ARGS)).rejects.toThrow(/Failed to create relay room/);
   });
 
-  it("passes an explicit false coordinatorId straight through", async () => {
+  it("passes an explicit false coordinator straight through", async () => {
     const fetchMock = vi.fn(async (_url: string, init: any) => {
       const body = JSON.parse(init.body);
-      expect(body.coordinatorId).toBe(false);
+      expect(body.coordinator).toBe(false);
       return new Response(JSON.stringify({ roomId: "relay-room-1" }), { status: 200 });
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    await createRelayRoom(makeEnv(), { ...ARGS, coordinatorId: false });
+    await createRelayRoom(makeEnv(), { ...ARGS, coordinator: false });
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 });
