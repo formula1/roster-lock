@@ -18,19 +18,25 @@ export type RoomCoordinator = {
   successWebhookUrl: string;
   // Optional: a coordinator that doesn't care about failed rooms leaves it out.
   failureWebhookUrl?: string;
-  // Shared between the matchmaker and its coordinator (they can be the same
-  // service). The relay HMAC-signs every webhook body with it (the
-  // X-Signature header) and never echoes it back - it isn't in the webhook
-  // body or anything a machine can read. Since only the matchmaker and the
-  // coordinator know it, a valid signature tells the coordinator the room
-  // came from a matchmaker it trusts, not just from this relay.
-  webhookSecret: string;
+  // This room's webhook key: HMAC(api key, this room's scope) - see
+  // @roster-lock/utils ROOM_WEBHOOK_KEY. The matchmaker and its coordinator
+  // (they can be the same service) share a long-lived api key the relay
+  // never sees; the relay only gets this per-room key, HMAC-signs every
+  // webhook body with it (the X-Signature header), and never echoes it back.
+  // The coordinator re-derives it from the webhook body, so a valid
+  // signature tells it the room came from a matchmaker it trusts - and a
+  // leaked key can't sign any other room's webhooks.
+  webhookKey: string;
+  // The per-room nonce webhookKey was derived with - sent back in every
+  // webhook body so the coordinator can re-derive the key.
+  webhookKeyNonce: string;
 }
 
 // What the relay POSTs to a RoomCoordinator's webhooks - the room's config,
-// minus the coordinator itself (so the webhookSecret never goes over the wire
-// to anyone but the relay).
+// minus the coordinator itself (so the webhookKey never goes over the wire
+// to anyone but the relay), plus the nonce to re-derive that key with.
 export type RoomWebhookPayload = Omit<RoomConfig, "coordinator"> & {
+  webhookKeyNonce: string;
   timestamp: number;
 };
 export type RoomFailureWebhookPayload = RoomWebhookPayload & {

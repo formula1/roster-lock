@@ -1,11 +1,20 @@
 import { createServer } from "http";
 import { AddressInfo } from "net";
 import {
-  MessageBridge, SIGNATURE, SIGNATURE_ASYMMETRIC, createShaFromJSON, AsymmetricSignatureKeyPair,
+  MessageBridge, SIGNATURE_ASYMMETRIC, ROOM_WEBHOOK_KEY, createShaFromJSON, AsymmetricSignatureKeyPair,
+  SymmetricSignatureKey,
 } from "@roster-lock/utils";
 import { RoomCoordinator } from "@roster-lock/types";
 
-type SymmetricKey = Parameters<typeof SIGNATURE.SYMMETRIC.verifySignature>[0];
+// The coordinator a matchmaker delegates a room to, as the matchmaker knows
+// it: webhook URLs plus the long-lived api key the two share. createRoom
+// turns it into the RoomCoordinator the relay sees (a per-room derived key,
+// never the api key).
+export type DelegatedCoordinator = {
+  successWebhookUrl: string;
+  failureWebhookUrl?: string;
+  apiKey: SymmetricSignatureKey;
+};
 
 export type MachineDef = {
   machineId: string;
@@ -56,7 +65,7 @@ export async function createRoom(
   baseUrl: string,
   matchmakerKeys: AsymmetricSignatureKeyPair,
   machines: Array<MachineDef>,
-  coordinator: RoomCoordinator | false = false,
+  delegated: DelegatedCoordinator | false = false,
 ): Promise<string> {
   // room_stats bookkeeping on both implementations reads rosterConfig.engine
   // .name/.version unconditionally (see room.ts's room_stats INSERT) - an
@@ -66,6 +75,18 @@ export async function createRoom(
   const machinesBody = machines.map(({ machineId, displayName, playerCount, keys }) => ({
     machineId, displayName, playerCount, publicKey: keys.publicVerificationKey,
   }));
+  let coordinator: RoomCoordinator | false = false;
+  if (delegated) {
+    const webhookKeyNonce = ROOM_WEBHOOK_KEY.generateNonce();
+    coordinator = {
+      successWebhookUrl: delegated.successWebhookUrl,
+      failureWebhookUrl: delegated.failureWebhookUrl,
+      webhookKey: await ROOM_WEBHOOK_KEY.derive(delegated.apiKey, {
+        nonce: webhookKeyNonce, rosterConfigHash, machines: machinesBody,
+      }),
+      webhookKeyNonce,
+    };
+  }
 
   const signature = await SIGNATURE_ASYMMETRIC.createSignature(matchmakerKeys.privateSigningKey, {
     service: "create-room",
@@ -142,9 +163,9 @@ export type ReceivedWebhook = { path: string; rawBody: string; signature: string
 
 // A stand-in game coordinator: an HTTP server on 127.0.0.1 that records every
 // webhook the relay POSTs to it, checking each one's X-Signature against the
-// webhookSecret the matchmaker shared with it.
-export async function startFakeCoordinator(webhookSecret: string): Promise<{
-  coordinator: RoomCoordinator;
+// room key it re-derives from the api key it shares with the matchmaker.
+export async function startFakeCoordinator(apiKey: SymmetricSignatureKey): Promise<{
+  coordinator: DelegatedCoordinator;
   nextWebhook: () => Promise<ReceivedWebhook>;
   close: () => Promise<void>;
 }> {
@@ -156,8 +177,12 @@ export async function startFakeCoordinator(webhookSecret: string): Promise<{
     req.on("end", async () => {
       const rawBody = Buffer.concat(chunks).toString("utf-8");
       const signature = req.headers["x-signature"] as string | undefined;
-      const signatureValid = !!signature
-        && await SIGNATURE.SYMMETRIC.verifySignature(webhookSecret as SymmetricKey, rawBody, signature);
+      let signatureValid = false;
+      try {
+        signatureValid = !!signature && await ROOM_WEBHOOK_KEY.verifyWebhook(apiKey, JSON.parse(rawBody), signature);
+      } catch {
+        signatureValid = false;
+      }
       const webhook = { path: req.url || "", rawBody, signature, signatureValid };
       const waiter = waiters.shift();
       if (waiter) waiter(webhook); else received.push(webhook);
@@ -171,7 +196,7 @@ export async function startFakeCoordinator(webhookSecret: string): Promise<{
     coordinator: {
       successWebhookUrl: `http://127.0.0.1:${port}/success`,
       failureWebhookUrl: `http://127.0.0.1:${port}/failure`,
-      webhookSecret,
+      apiKey,
     },
     nextWebhook: () => {
       const webhook = received.shift();

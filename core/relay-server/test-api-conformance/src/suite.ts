@@ -1,4 +1,5 @@
 import type { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { SIGNATURE_SYMMETRIC } from "@roster-lock/utils";
 import { RelayHarness, RelayHarnessConfig } from "./harness.js";
 import {
   generateMachineDef, registerMatchmaker, createRoom, connectMachineSocket,
@@ -130,7 +131,7 @@ export function runRelayConformanceSuite(harness: RelayHarness, api: Conformance
       }
     }, 20_000);
 
-    it("rejects a coordinator with a too-short webhook secret", async () => {
+    it("rejects a coordinator whose webhook key isn't a derived HMAC key", async () => {
       const res = await fetch(`${baseUrl}/api/v1/room`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -138,7 +139,11 @@ export function runRelayConformanceSuite(harness: RelayHarness, api: Conformance
           rosterConfig: {},
           rosterConfigHash: "deadbeef",
           machines: [],
-          coordinator: { successWebhookUrl: "http://127.0.0.1:1/success", webhookSecret: "short" },
+          coordinator: {
+            successWebhookUrl: "http://127.0.0.1:1/success",
+            webhookKey: "not-a-hex-hmac-key",
+            webhookKeyNonce: "0123456789abcdef",
+          },
           publicKey: "not-a-registered-key",
           signature: "not-a-real-signature",
         }),
@@ -157,8 +162,8 @@ export function runRelayConformanceSuite(harness: RelayHarness, api: Conformance
       // Only the matchmaker is registered - the coordinator is just named in
       // its signed create-room request.
       const matchmakerKeys = await registerMatchmaker(baseUrl, adminToken, "conformance-delegating-matchmaker");
-      const webhookSecret = "conformanceWebhookSecret0123456789ABCDEF";
-      const fakeCoordinator = await startFakeCoordinator(webhookSecret);
+      const apiKey = SIGNATURE_SYMMETRIC.generateKey();
+      const fakeCoordinator = await startFakeCoordinator(apiKey);
       try {
         const machines = [
           await generateMachineDef("machine-c", "Machine C"),
@@ -174,10 +179,12 @@ export function runRelayConformanceSuite(harness: RelayHarness, api: Conformance
         const webhook = await fakeCoordinator.nextWebhook();
         expect(webhook.path).toBe("/success");
         expect(webhook.signatureValid).toBe(true);
-        expect(webhook.rawBody).not.toContain(webhookSecret);
+        expect(webhook.rawBody).not.toContain(apiKey);
         const body = JSON.parse(webhook.rawBody);
         expect(body.roomId).toBe(roomId);
+        // Only the nonce comes back - never the room's webhook key.
         expect(body.coordinator).toBeUndefined();
+        expect(typeof body.webhookKeyNonce).toBe("string");
         expect(body.machines.map((m: { machineId: string }) => m.machineId).sort()).toEqual(["machine-c", "machine-d"]);
 
         for (const { reason } of await Promise.all(closes)) expect(reason).toBe("completed");

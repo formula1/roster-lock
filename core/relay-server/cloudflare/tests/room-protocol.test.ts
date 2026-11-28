@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   makeTestRoom, startTestRoom, wireHonestResponder, waitForBridgeEvent, sendRaw, StepName,
 } from "./helpers/room";
-import { stubWebhookFetch, TEST_WEBHOOK_SECRET } from "./helpers/env";
+import { stubWebhookFetch, TEST_WEBHOOK_KEY, TEST_WEBHOOK_KEY_NONCE } from "./helpers/env";
 import { SIGNATURE } from "@roster-lock/utils";
 
 type SymmetricKey = Parameters<typeof SIGNATURE.SYMMETRIC.verifySignature>[0];
@@ -53,13 +53,15 @@ describe("full protocol success", () => {
 
     expect(fetchCalls).toHaveLength(1);
     expect(fetchCalls[0].url).toBe("http://webhook.invalid/success");
-    // Signed with the secret the matchmaker handed over in the room's
-    // config - and that secret (the whole coordinator) never goes out.
+    // Signed with the room key the matchmaker handed over in the room's
+    // config - that key (the whole coordinator) never goes out, only the
+    // nonce the coordinator re-derives it with.
     expect(await SIGNATURE.SYMMETRIC.verifySignature(
-      TEST_WEBHOOK_SECRET as SymmetricKey, fetchCalls[0].rawBody!, fetchCalls[0].signature!,
+      TEST_WEBHOOK_KEY as SymmetricKey, fetchCalls[0].rawBody!, fetchCalls[0].signature!,
     )).toBe(true);
     expect(fetchCalls[0].body.coordinator).toBeUndefined();
-    expect(fetchCalls[0].rawBody).not.toContain(TEST_WEBHOOK_SECRET);
+    expect(fetchCalls[0].body.webhookKeyNonce).toBe(TEST_WEBHOOK_KEY_NONCE);
+    expect(fetchCalls[0].rawBody).not.toContain(TEST_WEBHOOK_KEY);
     expect(fetchCalls[0].body.roomId).toBe("room-1");
   });
 });

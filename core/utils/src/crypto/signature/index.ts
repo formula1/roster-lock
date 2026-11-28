@@ -7,3 +7,4 @@ export const SIGNATURE = {
   ASYMMETRIC: SIGNATURE_ASYMMETRIC,
   SYMMETRIC: SIGNATURE_SYMMETRIC
 }
+export * from "./room-webhook-key";

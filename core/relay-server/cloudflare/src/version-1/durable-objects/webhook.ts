@@ -11,34 +11,36 @@ export async function successWebhook(_env: RoomType['env'], config: RoomConfig){
   // `false` is a deliberate "this room has no game coordinator" choice
   // (see RoomConfig.coordinator) - nothing to notify, not an error.
   if(config.coordinator === false) return;
-  const body: RoomWebhookPayload = { ...webhookConfig(config), timestamp: Date.now() };
-  await runWebhook(config.coordinator.webhookSecret, config.coordinator.successWebhookUrl, body);
+  const body: RoomWebhookPayload = { ...webhookConfig(config, config.coordinator), timestamp: Date.now() };
+  await runWebhook(config.coordinator.webhookKey, config.coordinator.successWebhookUrl, body);
 }
 
 export async function failWebhook(_env: RoomType['env'], config: RoomConfig, reason: string, failedMachine: string){
   if(config.coordinator === false) return;
   if(!config.coordinator.failureWebhookUrl) return;
   const body: RoomFailureWebhookPayload = {
-    ...webhookConfig(config),
+    ...webhookConfig(config, config.coordinator),
     failedReason: reason,
     failedMachine,
     timestamp: Date.now(),
   };
-  await runWebhook(config.coordinator.webhookSecret, config.coordinator.failureWebhookUrl, body);
+  await runWebhook(config.coordinator.webhookKey, config.coordinator.failureWebhookUrl, body);
 }
 
-// Everything but the coordinator itself - its webhookSecret must never be
-// sent anywhere.
-function webhookConfig({ coordinator: _coordinator, ...rest }: RoomConfig): Omit<RoomConfig, "coordinator">{
-  return rest;
+// Everything but the coordinator itself - its webhookKey must never be
+// sent anywhere - plus the nonce the coordinator re-derives that key with.
+function webhookConfig(
+  { coordinator: _coordinator, ...rest }: RoomConfig, coordinator: RoomCoordinator,
+): Omit<RoomWebhookPayload, "timestamp">{
+  return { ...rest, webhookKeyNonce: coordinator.webhookKeyNonce };
 }
 
-async function runWebhook(webhookSecret: RoomCoordinator["webhookSecret"], url: string, body: any){
+async function runWebhook(webhookKey: RoomCoordinator["webhookKey"], url: string, body: any){
   const webhookController = new AbortController();
   const timeoutController = new AbortController();
   try {
     await Promise.race([
-      runFetch(webhookSecret, url, body, webhookController.signal),
+      runFetch(webhookKey, url, body, webhookController.signal),
       delay(5_000, timeoutController.signal).then(()=>{
         throw new Error("Webhook timeout");
       }),

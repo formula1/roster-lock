@@ -19,14 +19,10 @@ const roomManager = new RoomManager_MessageQueue(roomStatsModel, messageQueue, g
 const roomCoordinatorCaster: ZodType<RoomCoordinator> = z.object({
   successWebhookUrl: z.url(),
   failureWebhookUrl: z.url().optional(),
-  webhookSecret: z.string().refine(validWebhookSecret),
+  // HMAC-SHA256 output, hex - see ROOM_WEBHOOK_KEY.
+  webhookKey: z.string().regex(/^[0-9a-f]{64}$/),
+  webhookKeyNonce: z.string().min(16).max(128),
 }).strict();
-
-function validWebhookSecret(secret: string) {
-  if (secret.length < 32) return false;
-  if (!/^[A-Za-z0-9+/=]+$/.test(secret)) return false;
-  return true;
-}
 
 type PublicKey = Parameters<typeof SIGNATURE_ASYMMETRIC.verifySignature>[0];
 

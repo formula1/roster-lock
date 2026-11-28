@@ -1,14 +1,18 @@
 import { vi } from "vitest";
 import { Env, RoomCoordinator } from "../../src/version-1/types";
 
-export const TEST_WEBHOOK_SECRET = "test-webhook-secret-0123456789abcdefABCDEF";
+// The relay only ever sees a room's derived webhook key (see
+// ROOM_WEBHOOK_KEY), so any 32-byte hex key stands in for one here.
+export const TEST_WEBHOOK_KEY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+export const TEST_WEBHOOK_KEY_NONCE = "test-nonce-0123456789";
 
 // The coordinator a test room's matchmaker delegates to - it lives in the
 // room's own config (see RoomCoordinator), so there's no DB row behind it.
 export function makeFakeCoordinator(overrides: Partial<RoomCoordinator> = {}): RoomCoordinator {
   return {
     successWebhookUrl: "http://webhook.invalid/success",
-    webhookSecret: TEST_WEBHOOK_SECRET,
+    webhookKey: TEST_WEBHOOK_KEY,
+    webhookKeyNonce: TEST_WEBHOOK_KEY_NONCE,
     ...overrides,
   };
 }
