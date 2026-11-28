@@ -1,8 +1,7 @@
-import { canonicalJSONStringify } from "../../JSON";
-import { uint8ArrayToHex } from "../../string";
 import {
-  SymmetricSignatureKey, createSymmetricMessageSignature, verifySymmetricMessageSignature,
-} from "./symmetric";
+  SymmetricSignatureKey, canonicalJSONStringify, uint8ArrayToHex,
+  createSymmetricMessageSignature, verifySymmetricMessageSignature,
+} from "@roster-lock/utils";
 
 // A matchmaker and the game coordinator it delegates to share one long-lived
 // api key. The relay server signs the coordinator's webhooks, but it never

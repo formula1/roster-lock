@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { ROOM_WEBHOOK_KEY, SIGNATURE_SYMMETRIC, canonicalJSONStringify } from "../src";
+import { SIGNATURE_SYMMETRIC, canonicalJSONStringify } from "@roster-lock/utils";
+import { ROOM_WEBHOOK_KEY } from "../src";
 
 const API_KEY = SIGNATURE_SYMMETRIC.generateKey();
 const MACHINES = [

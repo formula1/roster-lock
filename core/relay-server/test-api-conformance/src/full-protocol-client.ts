@@ -1,9 +1,7 @@
 import { createServer } from "http";
 import { AddressInfo } from "net";
-import {
-  MessageBridge, SIGNATURE_ASYMMETRIC, ROOM_WEBHOOK_KEY, createShaFromJSON, AsymmetricSignatureKeyPair,
-  SymmetricSignatureKey,
-} from "@roster-lock/utils";
+import { MessageBridge, SIGNATURE_ASYMMETRIC, createShaFromJSON, AsymmetricSignatureKeyPair, SymmetricSignatureKey } from "@roster-lock/utils";
+import { ROOM_WEBHOOK_KEY } from "@roster-lock/room-utils";
 import { RoomCoordinator } from "@roster-lock/types";
 
 // The coordinator a matchmaker delegates a room to, as the matchmaker knows

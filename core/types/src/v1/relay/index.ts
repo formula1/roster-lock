@@ -19,7 +19,7 @@ export type RoomCoordinator = {
   // Optional: a coordinator that doesn't care about failed rooms leaves it out.
   failureWebhookUrl?: string;
   // This room's webhook key: HMAC(api key, this room's scope) - see
-  // @roster-lock/utils ROOM_WEBHOOK_KEY. The matchmaker and its coordinator
+  // @roster-lock/room-utils ROOM_WEBHOOK_KEY. The matchmaker and its coordinator
   // (they can be the same service) share a long-lived api key the relay
   // never sees; the relay only gets this per-room key, HMAC-signs every
   // webhook body with it (the X-Signature header), and never echoes it back.
