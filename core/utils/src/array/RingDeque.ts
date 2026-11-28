@@ -67,6 +67,32 @@ export class RingDeque<T> {
   }
 
 
+  // Remove the item at `index`; negative indexes count from the back like Array.at (-1 = last item)
+  removeAt(index: number): T | undefined {
+    if (!Number.isInteger(index)) return undefined;
+    if (index < 0) index += this.count;
+    if (index < 0 || index >= this.count) return undefined;
+    // Close the gap by shifting whichever side of `index` is shorter
+    const item = this.buffer[(this.head + index) & this.mask];
+    if (index < this.count - 1 - index) {
+      // Fewer items before: move items [0, index) back toward the gap, then advance head
+      for (let i = index; i > 0; i--) {
+        this.buffer[(this.head + i) & this.mask] = this.buffer[(this.head + i - 1) & this.mask];
+      }
+      this.buffer[this.head] = undefined;
+      this.head = (this.head + 1) & this.mask;
+    } else {
+      // Fewer items after: move items (index, count) up one, then retreat tail
+      for (let i = index; i < this.count - 1; i++) {
+        this.buffer[(this.head + i) & this.mask] = this.buffer[(this.head + i + 1) & this.mask];
+      }
+      this.tail = (this.tail - 1) & this.mask;
+      this.buffer[this.tail] = undefined;
+    }
+    this.count--;
+    return item;
+  }
+
   clear(): void {
     this.buffer.fill(undefined);
     this.head = 0;
@@ -74,10 +100,17 @@ export class RingDeque<T> {
     this.count = 0;
   }
 
-  *[Symbol.iterator](): IterableIterator<T> {
-    for (let i = 0; i < this.count; i++) {
-      yield this.buffer[(this.head + i) & this.mask] as T;
-    }
+  // Hand-written iterator rather than a generator: generators add per-item overhead
+  [Symbol.iterator](): IterableIterator<T> {
+    let i = 0;
+    const iterator: IterableIterator<T> = {
+      next: (): IteratorResult<T> => {
+        if (i >= this.count) return { done: true, value: undefined };
+        return { done: false, value: this.buffer[(this.head + i++) & this.mask] as T };
+      },
+      [Symbol.iterator]: () => iterator,
+    };
+    return iterator;
   }
 
   *drain(): IterableIterator<T> {
