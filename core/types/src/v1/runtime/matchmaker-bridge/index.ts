@@ -128,10 +128,12 @@ export type CheckGameLauncherBinaryResponse = {
 // matchStatus - host -> guest event, sent as the match started by
 // initiateRelay moves along. relayRoomId identifies which match, since a
 // matchmaker may run several in a row. "error" carries a message and means
-// the host gave up on this match.
+// the host gave up on this match. "selecting" is the sync-dl selection
+// exchange, which can run the roster's own selection scripts - usually
+// milliseconds, but not guaranteed - before "downloading" begins.
 export type MatchStatusEvent = {
   relayRoomId: string,
-  status: "downloading" | "starting" | "playing" | "ended" | "error",
+  status: "selecting" | "downloading" | "starting" | "playing" | "ended" | "error",
   error?: string,
   // Set when the error was the players' machines failing to connect, with
   // where it broke: "webrtc" is a player network problem (WebRTC couldn't get
