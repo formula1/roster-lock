@@ -11,11 +11,11 @@ import {
   InitiateRelayEvent, MatchStatusEvent, TrustedResultEvent,
   EnsureLatestGameLauncherBinaryRequest, EnsureLatestGameLauncherBinaryResponse,
   CheckGameLauncherBinaryRequest, CheckGameLauncherBinaryResponse,
-  NetworkReport, GetNetworkReportResponse,
+  TestConnectionRequest, TestConnectionResponse,
 } from "@roster-lock/types";
 import { checkBinary, ensureLatestBinary } from "./ensureLatestBinary";
 import { UserKeyPair } from "@roster-lock/ts-client";
-import { listAvailableGameLaunchers, validateGameLauncherGameConfig } from "../api/matchAgent";
+import { listAvailableGameLaunchers, testGameLauncherConnection, validateGameLauncherGameConfig } from "../api/matchAgent";
 import { PlayerSlot } from "../context/JoinSettingsContext";
 import { MatchSession } from "../hooks/useMatchRun";
 
@@ -39,7 +39,6 @@ export function useHostBridge(args: {
   identityKeys: UserKeyPair,
   machineId: string,
   playerSlots: Array<PlayerSlot>,
-  networkReport: NetworkReport | null,
   onInitiateRelay: (session: MatchSession) => void,
 }) {
   const { iframeRef, iframeLoaded, matchAgent, identityKeys, machineId, playerSlots, onInitiateRelay } = args;
@@ -144,8 +143,12 @@ export function useHostBridge(args: {
     );
 
     bridge.onRequest(
-      MATCHMAKER_BRIDGE_PATHS.getNetworkReport,
-      (): GetNetworkReportResponse => latest.current.networkReport,
+      MATCHMAKER_BRIDGE_PATHS.testConnection,
+      ({ pluginName, coordinator }: TestConnectionRequest): Promise<TestConnectionResponse> => {
+        return testGameLauncherConnection(
+          latest.current.matchAgent.url, latest.current.matchAgent.authCode, pluginName, coordinator
+        );
+      }
     );
 
     bridge.onEvent(MATCHMAKER_BRIDGE_PATHS.initiateRelay, (payload: InitiateRelayEvent) => {

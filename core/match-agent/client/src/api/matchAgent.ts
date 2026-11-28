@@ -5,7 +5,7 @@
 // @roster-lock/ts-client - see that package's README/index.ts for the
 // asset-loading surface games actually consume.
 
-import { PlatformTarget, PiecePreview, RosterLockV1Config, RosterLockPiece, GameEndedResult } from "@roster-lock/types";
+import { PlatformTarget, PiecePreview, RosterLockV1Config, RosterLockPiece, GameEndedResult, ConnectionSetup, TestConnectionResponse } from "@roster-lock/types";
 import { MessageBridge } from "@roster-lock/utils";
 
 export type GameLauncherLocalSettings = {
@@ -386,24 +386,21 @@ export async function listDirectory(
   return res.json();
 }
 
-// What a direct-ip coordinator found when checking this machine's network
-// (see core/match-agent's network-check route).
-export type RawNetworkReport = {
-  publicIp: string | null,
-  tcpReachable: boolean | null,
-  portBusy: boolean,
-  udpReachable: boolean,
-  symmetricNat: boolean | null,
-  tcpProof: { payload: Record<string, unknown>, signature: string } | null,
-};
-
-export async function checkNetwork(
-  matchAgentUrl: string, authCode: string, coordinatorUrl: string, port: number
-): Promise<RawNetworkReport> {
-  const res = await matchAgentFetch(matchAgentUrl, authCode, "/v1/network-check", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ coordinatorUrl, port }),
-  });
+// Runs the game launcher's own connection test for a coordinator
+// (ConnectionModeOption["testConnection"]) with this machine's settings for
+// it. The result is the coordinator's, untouched - match-agent doesn't
+// interpret network results; whoever picked the coordinator (a matchmaker)
+// does.
+export async function testGameLauncherConnection(
+  matchAgentUrl: string, authCode: string, pluginName: string, connectionConfig: ConnectionSetup
+): Promise<TestConnectionResponse> {
+  const res = await matchAgentFetch(
+    matchAgentUrl, authCode, `/v1/game-launcher/${encodeURIComponent(pluginName)}/test-connection`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ connectionConfig }),
+    }
+  );
   return res.json();
 }

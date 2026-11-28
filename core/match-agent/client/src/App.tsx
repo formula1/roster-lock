@@ -3,7 +3,6 @@ import { MatchAgentProvider, useMatchAgent } from "./context/MatchAgentContext";
 import { IdentityProvider } from "./context/IdentityContext";
 import { JoinSettingsProvider } from "./context/JoinSettingsContext";
 import { GlobalNavProvider } from "./context/GlobalNavContext";
-import { NetworkProvider } from "./context/NetworkContext";
 import { ConnectPage } from "./pages/Connect";
 import { JoinSettingsPage } from "./pages/JoinSettings";
 import { GameLauncherListPage } from "./pages/GameLauncher";
@@ -20,9 +19,7 @@ export default function App() {
     <MatchAgentProvider>
       <IdentityProvider>
         <JoinSettingsProvider>
-          <NetworkProvider>
-            <ConnectOrApp />
-          </NetworkProvider>
+          <ConnectOrApp />
         </JoinSettingsProvider>
       </IdentityProvider>
     </MatchAgentProvider>

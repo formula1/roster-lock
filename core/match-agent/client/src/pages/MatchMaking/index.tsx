@@ -9,8 +9,6 @@ import { SelectionBoard } from "../../components/Selection";
 import { MatchRunBar, MatchRunPanel } from "../../components/MatchRunPanel";
 import { MatchSession, useMatchRun } from "../../hooks/useMatchRun";
 import { GameProcessList } from "../../components/GameProcessList";
-import { NetworkGate } from "../../components/NetworkGate";
-import { useNetwork } from "../../context/NetworkContext";
 
 const STORAGE_KEY = "match-agent-client:matchmaker-url";
 const SAVED_STORAGE_KEY = "match-agent-client:saved-matchmaker-urls";
@@ -37,7 +35,6 @@ export function MatchMakingPage() {
   const [session, setSession] = useState<MatchSession | null>(null);
   const [showRun, setShowRun] = useState(false);
   const [showGames, setShowGames] = useState(false);
-  const { check: networkCheck } = useNetwork();
 
   // No hosted default: a matchmaker is whatever URL the player enters.
   const [url, setUrl] = useState(() => localStorage.getItem(STORAGE_KEY) || "");
@@ -60,7 +57,6 @@ export function MatchMakingPage() {
       identityKeys: identity.keys,
       machineId: identity.machineId,
       playerSlots,
-      networkReport: networkCheck.status === "done" ? networkCheck.report : null,
       onInitiateRelay: (next) => {
         setSession(next);
         setShowRun(true);
@@ -177,21 +173,18 @@ export function MatchMakingPage() {
 
       {run && !showRun && <MatchRunBar run={run} onShow={() => setShowRun(true)} />}
 
-      {/* No matchmaker until this machine is known to be connectable. */}
-      <NetworkGate>
-        {connecting && connectedUrl && (
-          <div className="matchmaker-frame-wrap">
-            <iframe
-              ref={iframeRef}
-              src={connectedUrl}
-              className="matchmaker-frame"
-              title="Matchmaker"
-              onLoad={() => setIframeLoaded(Date.now())}
-              onError={handleIframeError}
-            />
-          </div>
-        )}
-      </NetworkGate>
+      {connecting && connectedUrl && (
+        <div className="matchmaker-frame-wrap">
+          <iframe
+            ref={iframeRef}
+            src={connectedUrl}
+            className="matchmaker-frame"
+            title="Matchmaker"
+            onLoad={() => setIframeLoaded(Date.now())}
+            onError={handleIframeError}
+          />
+        </div>
+      )}
 
       {showGames && !pendingLightbox && (
         <Lightbox onClose={() => setShowGames(false)}>
