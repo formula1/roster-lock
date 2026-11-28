@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
-import {
-  ROOM_WEBHOOK_KEY, SIGNATURE, SymmetricSignatureKey, canonicalJSONStringify,
-} from "@roster-lock/utils";
+import { SIGNATURE, SymmetricSignatureKey, canonicalJSONStringify } from "@roster-lock/utils";
+import { ROOM_WEBHOOK_KEY } from "@roster-lock/room-utils";
 import app from "../src/index";
 
 // What the matchmaker and this coordinator share. relay-server only ever
@@ -17,7 +16,7 @@ function fakeEnv(){
     },
   };
   const env = {
-    MATCHMAKER_API_KEY: API_KEY,
+    COORDINATOR_API_KEY: API_KEY,
     RENDEZVOUS_ROOM: { idFromName: (name: string) => name, get: () => stub },
   };
   return { env, calls };

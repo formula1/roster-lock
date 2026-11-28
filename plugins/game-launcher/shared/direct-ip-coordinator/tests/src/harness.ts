@@ -6,7 +6,8 @@ import { vi } from "vitest";
 import { dirname, join } from "node:path";
 import { WebSocketServer, WebSocket as WS, RawData } from "ws";
 import { unstable_startWorker } from "wrangler";
-import { SIGNATURE, ROOM_WEBHOOK_KEY, SymmetricSignatureKey, canonicalJSONStringify } from "@roster-lock/utils";
+import { SIGNATURE, SymmetricSignatureKey, canonicalJSONStringify } from "@roster-lock/utils";
+import { ROOM_WEBHOOK_KEY } from "@roster-lock/room-utils";
 import { negotiateDirectConnection } from "@roster-lock/direct-ip-coordinator";
 import type { HostPreference } from "@roster-lock/direct-ip-coordinator-types";
 
@@ -41,7 +42,7 @@ export async function startCoordinator(): Promise<Coordinator> {
   const worker = await unstable_startWorker({
     config: join(serverDir, "wrangler.toml"),
     bindings: {
-      MATCHMAKER_API_KEY: { type: "plain_text", value: apiKey },
+      COORDINATOR_API_KEY: { type: "plain_text", value: apiKey },
       COORDINATOR_SIGNING_KEY: { type: "plain_text", value: signing.privateSigningKey },
       ICE_SERVERS: { type: "plain_text", value: "" },
     },

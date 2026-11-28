@@ -8,7 +8,7 @@ export interface Env {
   // never sees it: the matchmaker hands it a per-room key derived from it
   // (ROOM_WEBHOOK_KEY), which this worker re-derives to check the webhook
   // signatures (see wrangler.toml).
-  MATCHMAKER_API_KEY: SymmetricSignatureKey;
+  COORDINATOR_API_KEY: SymmetricSignatureKey;
   // Comma-separated STUN URLs - handed to tunnelling peers, and used by the
   // join-time network check (two or more lets it spot a symmetric NAT).
   ICE_SERVERS?: string;

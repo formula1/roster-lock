@@ -1,6 +1,7 @@
 import { Context, Hono } from "hono";
 import { z } from "zod";
-import { SIGNATURE, ROOM_WEBHOOK_KEY, SymmetricSignatureKey } from "@roster-lock/utils";
+import { SIGNATURE, SymmetricSignatureKey } from "@roster-lock/utils";
+import { ROOM_WEBHOOK_KEY } from "@roster-lock/room-utils";
 
 type PrivateKey = Parameters<typeof SIGNATURE.ASYMMETRIC.createSignature>[0];
 import { Env } from "./types";
@@ -15,7 +16,7 @@ export { RendezvousRoom };
 // The direct-IP game coordinator, as a Cloudflare Worker: a Game Coordinator
 // for direct-TCP games (ikemen-go). relay-server doesn't register it - a
 // matchmaker that delegates to it names it (these webhook URLs plus the
-// room's key derived from the shared MATCHMAKER_API_KEY) in each signed
+// room's key derived from the shared COORDINATOR_API_KEY) in each signed
 // create-room call. The client
 // half is @roster-lock/direct-ip-coordinator (../client). To deploy it with
 // your own wrangler.toml, make that config's main re-export this module:
@@ -65,7 +66,7 @@ function roomStub(c: Context<{ Bindings: Env }>, roomId: string) {
 
 // Shape-checked first: the relay signs with this room's key, which is
 // re-derived from the body's own nonce/roster/machines (see ROOM_WEBHOOK_KEY)
-// and MATCHMAKER_API_KEY - the relay never has the api key itself.
+// and COORDINATOR_API_KEY - the relay never has the api key itself.
 async function verifiedWebhookBody<T extends z.infer<typeof roomCompleteCaster>>(
   c: Context<{ Bindings: Env }>, caster: z.ZodType<T>,
 ): Promise<T | Response> {
@@ -75,7 +76,7 @@ async function verifiedWebhookBody<T extends z.infer<typeof roomCompleteCaster>>
   const parsed = caster.safeParse(body);
   if (!parsed.success) return c.json({ error: "Invalid request body" }, 400);
   const valid = await ROOM_WEBHOOK_KEY.verifyWebhook(
-    c.env.MATCHMAKER_API_KEY as SymmetricSignatureKey, body, signature,
+    c.env.COORDINATOR_API_KEY as SymmetricSignatureKey, body, signature,
   );
   if (!valid) return c.json({ error: "Invalid signature" }, 401);
   if (parsed.data.timestamp < Date.now() - MAX_WEBHOOK_AGE_MS) return c.json({ error: "Request too old" }, 400);

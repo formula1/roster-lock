@@ -27,6 +27,7 @@
   },
   "dependencies": {
     "@roster-lock/direct-ip-coordinator-types": "workspace:*",
+    "@roster-lock/room-utils": "workspace:*",
     "@roster-lock/utils": "workspace:*",
     "hono": "^4.11.3",
     "zod": "^4.3.5"
