@@ -92,3 +92,21 @@ export async function listGameProcesses(matchAgentUrl: string, authCode: string)
   const res = await matchAgentFetch(matchAgentUrl, authCode, "/v1/game-launcher/processes");
   return res.json();
 }
+
+export async function stopGameProcess(
+  matchAgentUrl: string, authCode: string, pluginName: string, handleId: string
+): Promise<void> {
+  await matchAgentFetch(
+    matchAgentUrl, authCode,
+    `/v1/game-launcher/${encodeURIComponent(pluginName)}/process/${encodeURIComponent(handleId)}/stop`,
+    { method: "POST" }
+  );
+}
+
+// Game launchers start games detached so a match outlives its match-agent
+// (see ikemen-go's startGame) - so killing the agent doesn't close them.
+// Asks the agent to stop every game it started that's still running.
+export async function stopAllGameProcesses(matchAgentUrl: string, authCode: string): Promise<void> {
+  const running = (await listGameProcesses(matchAgentUrl, authCode)).filter((p) => p.exited === false);
+  await Promise.all(running.map((p) => stopGameProcess(matchAgentUrl, authCode, p.pluginName, p.handleId)));
+}

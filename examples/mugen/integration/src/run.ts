@@ -3,7 +3,9 @@ import * as path from "path";
 import { ProcessGroup, runToCompletion, waitForHttpOk, cleanSpawnEnv } from "./lib/process-utils";
 import { loadEnvVars } from "./lib/env";
 import { dockerComposeUp, dockerComposeDown, setupServers } from "./setupServers";
-import { installGameLauncherPlugin, installGameLauncherBinary, setGameLauncherSettings } from "./lib/matchAgentGameLauncher";
+import {
+  installGameLauncherPlugin, installGameLauncherBinary, setGameLauncherSettings, stopAllGameProcesses,
+} from "./lib/matchAgentGameLauncher";
 import { setIkemenWindowSize } from "./lib/ikemenInstall";
 import { readRecordedStats, waitForGameResult } from "./lib/matchResult";
 import * as player from "./players/player";
@@ -117,6 +119,9 @@ async function startMatchAgent(
     { env: cleanSpawnEnv() }
   );
   await waitForHttpOk(url, 15_000);
+  // Before the agent itself is killed - its games are detached and would
+  // otherwise be left open.
+  processes.addBeforeKill(() => stopAllGameProcesses(url, AUTH_CODE));
   return { label, port, hostPreference, url, pluginFolder };
 }
 
