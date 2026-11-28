@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { syncDownloadOverWebSocket, getMachines, UserKeyPair } from "@roster-lock/ts-client";
+import { syncDownloadOverWebSocket, UserKeyPair } from "@roster-lock/ts-client";
 import {
-  ROSTERLOCK_DOWNLOAD_STATE, RosterLockDownloadUpdate, RosterLockV1Config, RosterLockV1SyncDLRequestUserToClient,
-  UserSelection, MatchStatusEvent, GameEndedResult, ConnectionSetup,
+  ROSTERLOCK_DOWNLOAD_STATE, RosterLockPeerDownloadUpdate, RosterLockV1Config, RosterLockV1SyncDLRequestUserToClient,
+  UserSelection, MatchStatusEvent, GameEndedResult, ConnectionSetup, RoomMachine, rosterLockDownloadPieceKey,
 } from "@roster-lock/types";
 import { useIdentity } from "../context/IdentityContext";
 import { useMatchAgent } from "../context/MatchAgentContext";
@@ -28,21 +28,68 @@ export type MatchSession = {
 
 export type MatchPhase = MatchStatusEvent["status"];
 export type PieceProgress = { pieceType: string, status: ROSTERLOCK_DOWNLOAD_STATE, progress: number, error?: string };
-export type MachineRow = { machineId: string, publicKey: string, displayName: string, playerCount: number, connected: boolean };
+
+// One machine's downloads, built from the relay's tagged download-progress
+// events. "waiting" until its first update arrives.
+export type MachineDownload = {
+  status: "waiting" | "downloading" | "complete" | "failed",
+  pieces: Record<string, PieceProgress>,
+  // 0-100, averaged over every piece seen so far.
+  overall: number,
+  error?: string,
+};
 
 export type MatchRunState = {
   phase: MatchPhase,
   error: string | null,
   roomState: string | null,
-  machines: Array<MachineRow>,
-  pieces: Record<string, PieceProgress>,
-  // 0-100, averaged over every piece seen so far.
+  // The publicKey this machine is in the room as (a per-match identity when
+  // the matchmaker minted one) - picks this machine out of `downloads`.
+  ownPublicKey: string,
+  machines: Array<RoomMachine>,
+  // Keyed by machine publicKey.
+  downloads: Record<string, MachineDownload>,
+  // This machine's own downloads' overall, 0-100.
   overall: number,
 };
 
 
-function initialState(): MatchRunState {
-  return { phase: "downloading", error: null, roomState: null, machines: [], pieces: {}, overall: 0 };
+function initialState(ownPublicKey: string): MatchRunState {
+  return {
+    phase: "downloading", error: null, roomState: null, ownPublicKey, machines: [], downloads: {}, overall: 0,
+  };
+}
+
+function emptyDownload(): MachineDownload {
+  return { status: "waiting", pieces: {}, overall: 0 };
+}
+
+function applyDownloadUpdate(prev: MachineDownload, dl: RosterLockPeerDownloadUpdate): MachineDownload {
+  if(dl.type === ROSTERLOCK_DOWNLOAD_STATE.downloadFullFailure){
+    return { ...prev, status: "failed", error: dl.error };
+  }
+  if(dl.type === ROSTERLOCK_DOWNLOAD_STATE.downloadAllComplete){
+    return { ...prev, status: "complete", overall: 100 };
+  }
+  const key = rosterLockDownloadPieceKey(dl);
+  if(!key) return prev;
+  const existing = prev.pieces[key];
+  const progress = dl.type === ROSTERLOCK_DOWNLOAD_STATE.downloadProgress
+    ? dl.progress
+    : dl.type === ROSTERLOCK_DOWNLOAD_STATE.downloadFinished ? 100 : (existing?.progress ?? 0);
+  const pieces = {
+    ...prev.pieces,
+    [key]: {
+      pieceType: dl.pieceType,
+      status: dl.type,
+      progress,
+      error: dl.type === ROSTERLOCK_DOWNLOAD_STATE.downloadFailure ? dl.error : undefined,
+    },
+  };
+  // A failed piece doesn't fail the machine on its own - downloadFullFailure
+  // is what says it gave up.
+  const status = prev.status === "waiting" ? "downloading" : prev.status;
+  return { ...prev, status, pieces, overall: averageProgress(pieces) };
 }
 
 function averageProgress(pieces: Record<string, PieceProgress>): number {
@@ -88,9 +135,14 @@ export function useMatchRun(
     let resultSent = false;
     let ended = false;
 
+    const ownPublicKey = machine.keys.publicKey;
+    // Filled in by sync-dl's onMachines, which arrives before any download
+    // progress and so long before the game launcher needs it.
+    let roomMachines: Array<RoomMachine> = [];
+
     const update = (fn: (prev: MatchRunState) => MatchRunState) => {
       if (cancelled) return;
-      setState((prev) => fn(prev ?? initialState()));
+      setState((prev) => fn(prev ?? initialState(ownPublicKey)));
     };
     const setPhase = (phase: MatchPhase, error?: string, connectionFailure?: MatchStatusEvent["connectionFailure"]) => {
       if (cancelled) return;
@@ -105,7 +157,7 @@ export function useMatchRun(
       latestCallbacks.current.onTrustedResult(relayRoomId, result);
     };
 
-    setState(initialState());
+    setState(initialState(ownPublicKey));
     latestCallbacks.current.onStatus({ relayRoomId, status: "downloading" });
 
     // Subscribed before the game starts so a result can't slip past between
@@ -138,47 +190,45 @@ export function useMatchRun(
       playerSelections: session.playerSelections,
     };
 
-    const onDownloadProgress = (dl: RosterLockDownloadUpdate) => {
-      if (dl.type === ROSTERLOCK_DOWNLOAD_STATE.downloadFullFailure) {
-        setPhase("error", dl.error);
-        return;
-      }
-      if (dl.type === ROSTERLOCK_DOWNLOAD_STATE.downloadAllComplete) return;
-      const key = `${dl.pieceType}:${dl.pieceVersions.logic}:${dl.pieceVersions.media}`;
+    // Every machine's updates arrive here, this one's included. Only this
+    // machine's own full failure fails the match locally - a peer's shows on
+    // its row (and the relay fails the room for everyone anyway).
+    const onDownloadProgress = (dl: RosterLockPeerDownloadUpdate) => {
+      const isOwn = dl.publicKey === ownPublicKey;
       update((prev) => {
-        const existing = prev.pieces[key];
-        const progress = dl.type === ROSTERLOCK_DOWNLOAD_STATE.downloadProgress
-          ? dl.progress
-          : dl.type === ROSTERLOCK_DOWNLOAD_STATE.downloadFinished ? 100 : (existing?.progress ?? 0);
-        const pieces = {
-          ...prev.pieces,
-          [key]: {
-            pieceType: dl.pieceType,
-            status: dl.type,
-            progress,
-            error: dl.type === ROSTERLOCK_DOWNLOAD_STATE.downloadFailure ? dl.error : undefined,
-          },
+        const download = applyDownloadUpdate(prev.downloads[dl.publicKey] ?? emptyDownload(), dl);
+        return {
+          ...prev,
+          downloads: { ...prev.downloads, [dl.publicKey]: download },
+          overall: isOwn ? download.overall : prev.overall,
         };
-        return { ...prev, pieces, overall: averageProgress(pieces) };
       });
+      if (isOwn && dl.type === ROSTERLOCK_DOWNLOAD_STATE.downloadFullFailure) setPhase("error", dl.error);
+    };
+    const onMachines = (machines: Array<RoomMachine>) => {
+      roomMachines = machines;
+      update((prev) => ({ ...prev, machines }));
     };
 
-    Promise.all([
-      getMachines({ machine: request.machine, relay: request.relay })
-        .catch((e) => { throw new Error(`getMachines (relay ${request.relay.url}) failed: ${(e as Error).message}`); }),
-      syncDownloadOverWebSocket(
-        request, authCode,
-        { onState: (roomState) => update((prev) => ({ ...prev, roomState })), onDownloadProgress },
-        agentUrl,
-      ).catch((e) => { throw new Error(`syncDownloadOverWebSocket (match-agent ${agentUrl}) failed: ${(e as Error).message}`); }),
-    ])
-      .then(async ([users, downloadResult]) => {
+    syncDownloadOverWebSocket(
+      request, authCode,
+      { onState: (roomState) => update((prev) => ({ ...prev, roomState })), onDownloadProgress, onMachines },
+      agentUrl,
+    )
+      .catch((e) => { throw new Error(`syncDownloadOverWebSocket (match-agent ${agentUrl}) failed: ${(e as Error).message}`); })
+      .then(async (downloadResult) => {
         if (cancelled) return;
-        const machines = users.map((u) => ({
-          machineId: u.machineId, publicKey: u.publicKey, displayName: u.displayName,
-          playerCount: u.playerCount, connected: u.connected,
+        const machines = roomMachines;
+        if (machines.length === 0) throw new Error("match-agent never sent the room's machines");
+        // sync-dl only resolves once the relay saw every machine finish, so
+        // any row still short of that just missed its last update.
+        update((prev) => ({
+          ...prev,
+          overall: 100,
+          downloads: Object.fromEntries(machines.map((m) => [
+            m.publicKey, { ...(prev.downloads[m.publicKey] ?? emptyDownload()), status: "complete" as const, overall: 100 },
+          ])),
         }));
-        update((prev) => ({ ...prev, machines, overall: 100 }));
 
         setPhase("starting");
         const connectionConfig = { type: session.coordinator.type, url: session.coordinator.url };

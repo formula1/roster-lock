@@ -3,7 +3,8 @@ import {
   RosterLockV1SyncDLRequestUserToClient,
   RosterLockV1SyncDLRequestClientToAgent,
   RosterLockV1SyncDLResult,
-  RosterLockDownloadUpdate,
+  RosterLockPeerDownloadUpdate,
+  RoomMachine,
 } from "@roster-lock/types";
 import WebSocket from "isomorphic-ws";
 import { MessageBridge, SIGNATURE, waitForBridgeEvent } from "@roster-lock/utils";
@@ -14,7 +15,11 @@ import { ROSTERLOCK_MATCH_AGENT_URL } from "../constants/match-agent";
 
 type ProgressListeners = Partial<{
   onState: (state: string)=>void,
-  onDownloadProgress: (update: RosterLockDownloadUpdate)=>void,
+  // Every machine in the room's updates (this one's included), each tagged
+  // with the publicKey of the machine it's about.
+  onDownloadProgress: (update: RosterLockPeerDownloadUpdate)=>void,
+  // The room's machines - arrives once, before any download progress.
+  onMachines: (machines: Array<RoomMachine>)=>void,
 }>
 
 export async function syncDownloadOverWebSocket(
@@ -58,6 +63,9 @@ export async function syncDownloadOverWebSocket(
   });
   bridge.onEvent("download-progress", (update)=>{
     progressListeners.onDownloadProgress?.(update);
+  });
+  bridge.onEvent("room-machines", (machines)=>{
+    progressListeners.onMachines?.(machines);
   });
 
   try {

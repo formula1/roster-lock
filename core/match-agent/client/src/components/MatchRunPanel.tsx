@@ -1,4 +1,5 @@
 import { MatchPhase, MatchRunState } from "../hooks/useMatchRun";
+import { RelayRoomStatus } from "./RelayRoomStatus";
 
 const PHASE_LABELS: Record<MatchPhase, string> = {
   downloading: "Downloading",
@@ -16,7 +17,6 @@ export function matchPhaseLabel(phase: MatchPhase): string {
 // (see hooks/useMatchRun). Shown in a lightbox the player can hide - the
 // match keeps going either way.
 export function MatchRunPanel({ run, onHide }: { run: MatchRunState, onHide: () => void }) {
-  const pieceEntries = Object.entries(run.pieces);
   return (
     <div className="match-run-panel">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
@@ -24,26 +24,8 @@ export function MatchRunPanel({ run, onHide }: { run: MatchRunState, onHide: () 
         <button type="button" onClick={onHide}>Hide</button>
       </div>
       {run.error && <p className="error">{run.error}</p>}
-      {run.phase === "downloading" && <p>{run.roomState ?? "Connecting..."}</p>}
-
-      {run.machines.length > 0 && (
-        <>
-          <h2>Players</h2>
-          <ul>
-            {run.machines.map((m) => (
-              <li key={m.machineId}>{m.displayName} - {m.connected ? "Connected" : "Not connected"}</li>
-            ))}
-          </ul>
-        </>
-      )}
-
-      <div className="progress-bar"><div className="progress-fill" style={{ width: `${run.overall}%` }} /></div>
-      {pieceEntries.map(([key, p]) => (
-        <div className="download-row" key={key}>
-          <div>{p.pieceType}: {p.status}{p.error ? ` - ${p.error}` : ""}</div>
-          <div className="progress-bar"><div className="progress-fill" style={{ width: `${p.progress}%` }} /></div>
-        </div>
-      ))}
+      {run.phase === "downloading" && run.roomState && <p>{run.roomState}</p>}
+      <RelayRoomStatus run={run} />
     </div>
   );
 }
