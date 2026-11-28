@@ -1,4 +1,4 @@
-import { LinkedList } from "./LinkedList";
+import { RingDeque } from "./RingDeque";
 
 export function duplicateIterable<T>(iterable: AsyncIterable<T> | Iterable<T>, numberOfTimes: number){
   if(numberOfTimes === 0) throw new Error("Number of Iterables should be at least 1")
@@ -30,7 +30,7 @@ export function duplicateIterable<T>(iterable: AsyncIterable<T> | Iterable<T>, n
 }
 
 export class BackPressureStream<T> {
-  buffer: LinkedList<T> = new LinkedList();
+  buffer: RingDeque<T> = new RingDeque();
   finished: null | { success: true } | { success: false, error: any } = null;
   waiting: null | (()=>any) = null;
   push(newItem: T){

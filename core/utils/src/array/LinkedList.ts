@@ -1,4 +1,5 @@
 // LinkedList Node
+// Note: You should use RingDeque instead as its generally faster
 class ListNode<T> {
   constructor(
     public value: T,
