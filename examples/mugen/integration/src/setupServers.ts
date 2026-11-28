@@ -5,8 +5,11 @@ import { loginIntoRelayRoom, ensureMatchMakerRegistered } from "./lib/relayAdmin
 
 export async function dockerComposeUp(){
   console.log("Starting docker compose services (download-provider, relay-room, auth-naive, titled-room, direct-ip-coordinator)...");
+  // --build: without it compose reuses whatever image was last built, so an
+  // edit to a service (e.g. relay-server) silently isn't in the run. Layer
+  // caching keeps it quick when nothing changed.
   const composeExit = await runToCompletion(
-    "docker-compose", "docker", ["compose", "up", "-d", "--wait"], { cwd: MUGEN_DIR }
+    "docker-compose", "docker", ["compose", "up", "-d", "--wait", "--build"], { cwd: MUGEN_DIR }
   );
   if(composeExit !== 0) throw new Error("docker compose up failed");
 }
