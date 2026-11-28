@@ -3,7 +3,8 @@ import { z, ZodType } from 'zod';
 import { RoomWebhookPayload, RoomFailureWebhookPayload } from '../types';
 import { WebRTCRoom } from '../WRTCRoom';
 import { HTTPError } from '../utils/errors';
-import { ROOM_WEBHOOK_KEY, SymmetricSignatureKey } from '@roster-lock/utils';
+import { SymmetricSignatureKey } from '@roster-lock/utils';
+import { ROOM_WEBHOOK_KEY } from '@roster-lock/room-utils';
 
 // The api key this coordinator shares with the matchmaker that delegates to
 // it. The relay never sees it: the matchmaker hands the relay a per-room key

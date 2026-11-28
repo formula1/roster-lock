@@ -223,7 +223,8 @@ export class MatchmakingQueue {
 
 
 import { CreateRoomBody } from './types';
-import { SIGNATURE, ROOM_WEBHOOK_KEY, SymmetricSignatureKey } from '@roster-lock/utils';
+import { SIGNATURE, SymmetricSignatureKey } from '@roster-lock/utils';
+import { ROOM_WEBHOOK_KEY } from '@roster-lock/room-utils';
 import { getSignatureKeys } from './globals/signature-keys';
 
 type PrivateKey = Parameters<typeof SIGNATURE.ASYMMETRIC.createSignature>[0];

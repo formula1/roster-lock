@@ -18,15 +18,17 @@ WORKDIR /app
 # of unrelated source changes elsewhere in the monorepo.
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY core/utils/package.json core/utils/
+COPY core/room-utils/package.json core/room-utils/
 COPY examples/full-local/services/matchmaking/package.json examples/full-local/services/matchmaking/
 
 RUN pnpm install --filter @roster-lock/matchmaking-example... --frozen-lockfile --ignore-scripts
 
 # Copy source code
 COPY core/utils/ core/utils/
+COPY core/room-utils/ core/room-utils/
 COPY examples/full-local/services/matchmaking/ examples/full-local/services/matchmaking/
 
-# Build @roster-lock/utils and the service itself, in dependency order
+# Build @roster-lock/utils/room-utils and the service itself, in dependency order
 RUN pnpm --filter @roster-lock/matchmaking-example... run build
 
 WORKDIR /app/examples/full-local/services/matchmaking
