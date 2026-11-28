@@ -28,7 +28,7 @@ async function roomCoordinator(match: MatchInfo){
 }
 
 
-import { LinkedList } from './utils/LinkedList';
+import { RingDeque } from '@roster-lock/utils';
 
 type User = {
   machineId: string;
@@ -74,14 +74,14 @@ type Match = {
 type RosterHash = string;
 export class MatchmakingQueue {
   public totalUsers = 0;
-  private queue: Map<RosterHash, LinkedList<StoredUser>> = new Map();
+  private queue: Map<RosterHash, RingDeque<StoredUser>> = new Map();
   private matches: Map<RosterHash, Array<Match>> = new Map();
 
 
   getUserQueue(hash: RosterHash) {
     const list = this.queue.get(hash);
     if(list) return list;
-    const newList = new LinkedList<StoredUser>();
+    const newList = new RingDeque<StoredUser>();
     this.queue.set(hash, newList);
     return newList;
   }
@@ -141,7 +141,7 @@ export class MatchmakingQueue {
         index++;
         continue;
       }
-      list.remove(index);
+      list.removeAt(index);
       clearTimeout(node.timeout);
       this.totalUsers--;
       return true;
