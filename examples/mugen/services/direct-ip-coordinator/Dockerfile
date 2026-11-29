@@ -40,7 +40,7 @@ EXPOSE 80
 # local secrets file:
 #   COORDINATOR_API_KEY - the api key shared with titled-room; relay-room
 #     signs this coordinator's webhooks with per-room keys titled-room
-#     derives from it (relay-room never sees it)
+#     derives from it (relay-room never sees it); 64 hex chars
 #   COORDINATOR_SIGNING_KEY (optional) - signs /network-check results
 #   ICE_SERVERS (optional) - overrides wrangler.toml's STUN servers
 # (`true` ends the list so an unset optional var doesn't fail the group.)

@@ -49,6 +49,7 @@ PUBLIC_RELAY_SERVER_URL = "http://localhost:8788"
 # IKEMEN_COORDINATOR_WEBHOOK_URL (see examples/mugen's internal-urls.env), and
 # IKEMEN_COORDINATOR_API_KEY via `wrangler secret put` (it must match
 # the coordinator's COORDINATOR_API_KEY; the relay only ever gets per-room keys
-# derived from it) - without them rooms
+# derived from it; 64 hex chars, see core/utils/README.md "Symmetric
+# signing keys") - without them rooms
 # can't be created. The coordinator isn't registered with relay-server; this
 # matchmaker names it in each create-room call.
