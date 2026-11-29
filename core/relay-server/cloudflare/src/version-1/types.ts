@@ -1,5 +1,4 @@
 import { D1Database, DurableObjectNamespace, Fetcher } from "@cloudflare/workers-types";
-import { SymmetricSignatureKey } from "@roster-lock/utils";
 
 // Environment bindings
 export interface Env {
@@ -8,7 +7,7 @@ export interface Env {
   CLIENT_ASSETS: Fetcher;  // Static assets binding for serving the React client
   ENVIRONMENT: string;
 
-  JWT_SECRET: SymmetricSignatureKey;  // Secret for signing JWTs
+  JWT_SECRET: string;  // Secret for signing JWTs - checked by admins/index.ts jwtSecret
 
   INITIAL_ADMIN_USERNAME?: string;  // Optional: initial admin username (default: 'admin')
   INITIAL_ADMIN_PASSWORD?: string;  // Optional: initial admin password for bootstrap

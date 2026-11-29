@@ -8,6 +8,15 @@ import {
 } from './password';
 
 import { createJWT, validateJWT, JWTPayload } from './jwt';
+import { SIGNATURE, SymmetricSignatureKey } from '@roster-lock/utils';
+
+// 64 hex chars (32 bytes) when ENVIRONMENT=production; anything else just
+// warns - see @roster-lock/utils README "Symmetric signing keys".
+export function jwtSecret(env: Env): SymmetricSignatureKey {
+  return SIGNATURE.SYMMETRIC.checkKey(env.JWT_SECRET, {
+    name: "JWT_SECRET", production: env.ENVIRONMENT === "production",
+  });
+}
 
 
 import { AdminRow } from '../../schema/types';
@@ -41,7 +50,7 @@ export async function requireAuth(c: any, next: () => Promise<void>) {
   }
 
   const token = authHeader.slice(7);
-  const payload = await validateJWT(token, c.env.JWT_SECRET, c.env.DB);
+  const payload = await validateJWT(token, jwtSecret(c.env), c.env.DB);
   if (!payload) {
     return c.json({ error: 'Invalid or expired token' }, 401);
   }
@@ -76,7 +85,7 @@ app.post('/login', async (c) => {
         'INSERT INTO admins (id, username, password_hash, password_expires_at) VALUES (?, ?, ?, ?)'
       ).bind(id, username, passwordHash, getPasswordExpiration()).run();
 
-      const token = await createJWT({ sub: username }, c.env.JWT_SECRET);
+      const token = await createJWT({ sub: username }, jwtSecret(c.env));
       return c.json({
         token,
         passwordExpired: true,
@@ -99,7 +108,7 @@ app.post('/login', async (c) => {
     return c.json({ error: 'Invalid credentials' }, 401);
   }
 
-  const token = await createJWT({ sub: username }, c.env.JWT_SECRET);
+  const token = await createJWT({ sub: username }, jwtSecret(c.env));
 
   // Check if password is expired
   const passwordExpired = admin.password_expires_at
@@ -119,7 +128,7 @@ app.post('/login', async (c) => {
 // GET /refresh - Refresh JWT
 app.get("/refresh", requireAuth, async (c) => {
   const user = c.get('user');
-  const token = await createJWT({ sub: user.sub }, c.env.JWT_SECRET);
+  const token = await createJWT({ sub: user.sub }, jwtSecret(c.env));
   return c.json({ token });
 });
 

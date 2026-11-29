@@ -67,9 +67,10 @@ npx wrangler secret put INITIAL_ADMIN_USERNAME --env production
 npx wrangler secret put INITIAL_ADMIN_PASSWORD --env production
 ```
 
-`JWT_SECRET` must be 64 hex characters (32 bytes). Generate it with
-`openssl rand -hex 32`; any other format is rejected when the relay signs a
-JWT (see `core/utils/README.md`, "Symmetric signing keys").
+In production (`ENVIRONMENT = "production"`), `JWT_SECRET` must be 64 hex
+characters (32 bytes). Generate it with `openssl rand -hex 32`. Any other
+format makes admin login fail; outside production it only logs a warning
+(see `core/utils/README.md`, "Symmetric signing keys").
 
 Once these are set as secrets, remove them from `[env.production.vars]` in
 `wrangler.toml` (leave `ENVIRONMENT = "production"` as a plain var). Rotate
