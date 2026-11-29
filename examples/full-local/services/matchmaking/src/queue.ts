@@ -13,7 +13,11 @@ const RELAY_SERVER_URL = getEnv("RELAY_SERVER_URL");
 // the api key it shares with this matchmaker - the relay never gets it, only
 // a per-room key derived from it (see roomCoordinator).
 const GAME_COORDINATOR_URL = getEnv("GAME_COORDINATOR_URL");
-const COORDINATOR_API_KEY = getEnv("COORDINATOR_API_KEY") as SymmetricSignatureKey;
+const COORDINATOR_API_KEY: SymmetricSignatureKey = (() => {
+  const key = getEnv("COORDINATOR_API_KEY");
+  assertSymmetricSignatureKey(key, "COORDINATOR_API_KEY");
+  return key;
+})();
 
 async function roomCoordinator(match: MatchInfo){
   const webhookKeyNonce = ROOM_WEBHOOK_KEY.generateNonce();
@@ -223,7 +227,7 @@ export class MatchmakingQueue {
 
 
 import { CreateRoomBody } from './types';
-import { SIGNATURE, SymmetricSignatureKey } from '@roster-lock/utils';
+import { SIGNATURE, SymmetricSignatureKey, assertSymmetricSignatureKey } from '@roster-lock/utils';
 import { ROOM_WEBHOOK_KEY } from '@roster-lock/room-utils';
 import { getSignatureKeys } from './globals/signature-keys';
 

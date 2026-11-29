@@ -3,15 +3,16 @@ import { z, ZodType } from 'zod';
 import { RoomWebhookPayload, RoomFailureWebhookPayload } from '../types';
 import { WebRTCRoom } from '../WRTCRoom';
 import { HTTPError } from '../utils/errors';
-import { SymmetricSignatureKey } from '@roster-lock/utils';
+import { assertSymmetricSignatureKey } from '@roster-lock/utils';
 import { ROOM_WEBHOOK_KEY } from '@roster-lock/room-utils';
 
 // The api key this coordinator shares with the matchmaker that delegates to
 // it. The relay never sees it: the matchmaker hands the relay a per-room key
 // derived from it (ROOM_WEBHOOK_KEY), the relay signs these webhooks with
 // that, and this server re-derives it from the webhook body to check.
-const COORDINATOR_API_KEY = process.env.COORDINATOR_API_KEY as SymmetricSignatureKey | undefined;
+const COORDINATOR_API_KEY = process.env.COORDINATOR_API_KEY;
 if(!COORDINATOR_API_KEY) throw new Error("Missing COORDINATOR_API_KEY");
+assertSymmetricSignatureKey(COORDINATOR_API_KEY, "COORDINATOR_API_KEY");
 const MAX_AGE = 60 * 1000; // 1 minute
 
 export const router = Router({ mergeParams: true });
