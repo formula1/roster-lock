@@ -4,12 +4,15 @@ import app from "../src/index";
 
 type PublicKey = Parameters<typeof SIGNATURE.ASYMMETRIC.verifySignature>[0];
 
+// Every route checks COORDINATOR_API_KEY on an isolate's first request.
+const ENV = { COORDINATOR_API_KEY: SIGNATURE.SYMMETRIC.generateKey() };
+
 // No CF-Connecting-IP outside Cloudflare, so the probe has no address to
 // dial and reports unreachable - the signing is what's under test here.
 describe("GET /network-check", () => {
   it("signs its result so a matchmaker can verify it", async () => {
     const keys = await SIGNATURE.ASYMMETRIC.generateKeyPair();
-    const res = await app.request("/network-check?port=7000", {}, { COORDINATOR_SIGNING_KEY: keys.privateSigningKey });
+    const res = await app.request("/network-check?port=7000", {}, { ...ENV, COORDINATOR_SIGNING_KEY: keys.privateSigningKey });
     expect(res.status).toBe(200);
     const body = await res.json() as any;
     expect(body.proof.payload).toMatchObject({
@@ -21,11 +24,11 @@ describe("GET /network-check", () => {
   });
 
   it("sends no proof when it has no signing key", async () => {
-    const body = await (await app.request("/network-check?port=7000", {}, {})).json() as any;
+    const body = await (await app.request("/network-check?port=7000", {}, ENV)).json() as any;
     expect(body.proof).toBeNull();
   });
 
   it("only checks ports a game could use", async () => {
-    expect((await app.request("/network-check?port=22", {}, {})).status).toBe(400);
+    expect((await app.request("/network-check?port=22", {}, ENV)).status).toBe(400);
   });
 });

@@ -1,6 +1,6 @@
 import { Context, Hono } from "hono";
 import { z } from "zod";
-import { SIGNATURE, SymmetricSignatureKey } from "@roster-lock/utils";
+import { SIGNATURE } from "@roster-lock/utils";
 import { ROOM_WEBHOOK_KEY } from "@roster-lock/room-utils";
 
 type PrivateKey = Parameters<typeof SIGNATURE.ASYMMETRIC.createSignature>[0];
@@ -60,6 +60,25 @@ const roomFailureCaster = roomCompleteCaster.extend({
 
 const app = new Hono<{ Bindings: Env }>();
 
+// 64 hex chars when ENVIRONMENT=production; anything else just warns.
+function coordinatorApiKey(env: Env) {
+  return SIGNATURE.SYMMETRIC.checkKey(env.COORDINATOR_API_KEY, {
+    name: "COORDINATOR_API_KEY", production: env.ENVIRONMENT === "production",
+  });
+}
+
+// Workers have no startup hook that can see env, so check keys on the first
+// request each isolate serves. COORDINATOR_API_KEY is required, so a missing
+// or (in production) malformed one fails every route until it's fixed.
+let keysChecked = false;
+app.use("*", async (c, next) => {
+  if (!keysChecked) {
+    coordinatorApiKey(c.env);
+    keysChecked = true;
+  }
+  await next();
+});
+
 function roomStub(c: Context<{ Bindings: Env }>, roomId: string) {
   return c.env.RENDEZVOUS_ROOM.get(c.env.RENDEZVOUS_ROOM.idFromName(roomId));
 }
@@ -76,7 +95,7 @@ async function verifiedWebhookBody<T extends z.infer<typeof roomCompleteCaster>>
   const parsed = caster.safeParse(body);
   if (!parsed.success) return c.json({ error: "Invalid request body" }, 400);
   const valid = await ROOM_WEBHOOK_KEY.verifyWebhook(
-    c.env.COORDINATOR_API_KEY as SymmetricSignatureKey, body, signature,
+    coordinatorApiKey(c.env), body, signature,
   );
   if (!valid) return c.json({ error: "Invalid signature" }, 401);
   if (parsed.data.timestamp < Date.now() - MAX_WEBHOOK_AGE_MS) return c.json({ error: "Request too old" }, 400);

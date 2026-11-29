@@ -25,7 +25,8 @@ ENVIRONMENT = "development"
 ICE_SERVERS = "stun:stun.cloudflare.com:3478,stun:stun.l.google.com:19302"
 
 # Secrets (`wrangler secret put`, or .dev.vars locally):
-#   COORDINATOR_API_KEY (required, 64 hex chars - `openssl rand -hex 32`;
+#   COORDINATOR_API_KEY (required; 64 hex chars - `openssl rand -hex 32` -
+#     when ENVIRONMENT = "production", otherwise any string with a warning;
 #     see core/utils/README.md "Symmetric signing keys")
 #     - the api key shared with the matchmaker that delegates to this
 #       coordinator. In each create-room call the matchmaker names this
