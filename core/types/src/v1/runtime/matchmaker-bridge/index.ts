@@ -134,11 +134,9 @@ export type CheckGameLauncherBinaryResponse = {
 export type MatchStatusEvent = {
   relayRoomId: string,
   status: "selecting" | "downloading" | "starting" | "playing" | "ended" | "error",
+  // For "error": a message to show the player. When the game launcher
+  // couldn't connect the players' machines, this is its own explanation.
   error?: string,
-  // Set when the error was the players' machines failing to connect, with
-  // where it broke: "webrtc" is a player network problem (WebRTC couldn't get
-  // through), "coordinator"/"pairing" are service problems.
-  connectionFailure?: { stage: "coordinator" | "pairing" | "webrtc" },
 };
 
 // testConnection(pluginName, coordinator) - asks the host to run the game

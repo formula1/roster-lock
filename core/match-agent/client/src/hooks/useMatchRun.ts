@@ -144,11 +144,11 @@ export function useMatchRun(
       if (cancelled) return;
       setState((prev) => fn(prev ?? initialState(ownPublicKey)));
     };
-    const setPhase = (phase: MatchPhase, error?: string, connectionFailure?: MatchStatusEvent["connectionFailure"]) => {
+    const setPhase = (phase: MatchPhase, error?: string) => {
       if (cancelled) return;
       update((prev) => ({ ...prev, phase, error: error ?? null }));
       latestCallbacks.current.onStatus({
-        relayRoomId, status: phase, ...(error ? { error } : {}), ...(connectionFailure ? { connectionFailure } : {}),
+        relayRoomId, status: phase, ...(error ? { error } : {}),
       });
     };
     const sendResult = (result: GameEndedResult) => {
@@ -255,15 +255,7 @@ export function useMatchRun(
         });
         if (!ended) setPhase("playing");
       })
-      .catch((e) => {
-        // match-agent tags a failure to connect the players' machines (see
-        // its start route) so the matchmaker can tell it from anything else.
-        const context = (e as { context?: { code?: string, stage?: string } }).context;
-        const failure = context?.code === "connection_failed"
-          ? { stage: context.stage as NonNullable<MatchStatusEvent["connectionFailure"]>["stage"] }
-          : undefined;
-        setPhase("error", (e as Error).message, failure);
-      });
+      .catch((e) => setPhase("error", (e as Error).message));
 
     return () => {
       cancelled = true;
