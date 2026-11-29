@@ -1,4 +1,4 @@
-import { createShaFromJSON, SymmetricSignatureKey } from "@roster-lock/utils";
+import { createShaFromJSON, SIGNATURE, SymmetricSignatureKey } from "@roster-lock/utils";
 import { ROOM_WEBHOOK_KEY } from "@roster-lock/room-utils";
 import { RosterLockV1Config, RoomCoordinator, RoomMachine } from "@roster-lock/types";
 import { validateGameConfig } from "@roster-lock/game-launcher-ikemen-go/selection-validation";
@@ -75,6 +75,13 @@ export async function assertGameConfigValid(
 // (coordinators aren't registered with the relay) - see relayCoordinatorFor.
 export type GameCoordinatorConfig = { type: string, url: string, webhookUrl: string, apiKey: SymmetricSignatureKey };
 
+// 64 hex chars when ENVIRONMENT=production; anything else just warns.
+export function coordinatorApiKey(env: Pick<Env, "IKEMEN_COORDINATOR_API_KEY" | "ENVIRONMENT">) {
+  return SIGNATURE.SYMMETRIC.checkKey(env.IKEMEN_COORDINATOR_API_KEY, {
+    name: "IKEMEN_COORDINATOR_API_KEY", production: env.ENVIRONMENT === "production",
+  });
+}
+
 // Mandatory: ikemen-go plays over direct-tcp, and direct-tcp always goes
 // through a coordinator - a deployment without one can't run a match, so it
 // fails here (room creation) rather than once a match starts.
@@ -95,7 +102,7 @@ export async function gameCoordinatorFor(env: Env, pluginName: string): Promise<
     type: env.IKEMEN_COORDINATOR_TYPE,
     url: env.IKEMEN_COORDINATOR_URL,
     webhookUrl: env.IKEMEN_COORDINATOR_WEBHOOK_URL,
-    apiKey: env.IKEMEN_COORDINATOR_API_KEY as SymmetricSignatureKey,
+    apiKey: coordinatorApiKey(env),
   };
 }
 

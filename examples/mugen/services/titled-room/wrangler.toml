@@ -27,6 +27,9 @@ database_name = "roster-lock-titled-room-db"
 database_id = "8c0daeb7-d695-4332-9444-c5e9301ffd4b" # local dev id; any UUID works for local persistence
 
 [vars]
+# "production" makes IKEMEN_COORDINATOR_API_KEY's format check strict (64 hex
+# chars); anything else only warns. Set it per deployed environment.
+ENVIRONMENT = "development"
 # Fixed relay server address rooms actually run on once started - never
 # client-supplied. Point this at a real deployment before /room/start will
 # work.

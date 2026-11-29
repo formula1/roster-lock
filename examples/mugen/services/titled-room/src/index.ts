@@ -2,13 +2,27 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { Env, PublicUserProfile, RoomData } from "./types";
 import { createRoomBodySchema, joinRoomBodySchema, leaveRoomBodySchema, startRoomBodySchema, destroyRoomBodySchema } from "./schema";
-import { assertGameLauncherAllowed, assertGameConfigValid, gameCoordinatorFor, listAllowedGameLaunchers } from "./game-launchers";
+import { assertGameLauncherAllowed, assertGameConfigValid, coordinatorApiKey, gameCoordinatorFor, listAllowedGameLaunchers } from "./game-launchers";
 import { upsertRoomIndex, deleteRoomIndex, listOpenRooms } from "./db";
 export { RoomSession } from "./RoomSession";
 
 const app = new Hono<{ Bindings: Env }>();
 
 app.use('*', cors());
+
+// Workers have no startup hook that can see env, so check keys on the first
+// request each isolate serves. The coordinator settings are only needed to
+// create rooms (gameCoordinatorFor reports them missing), so this checks the
+// api key's format only when it's set: in production a malformed one fails
+// every route until it's fixed.
+let keysChecked = false;
+app.use('*', async (c, next) => {
+  if (!keysChecked) {
+    if (c.env.IKEMEN_COORDINATOR_API_KEY) coordinatorApiKey(c.env);
+    keysChecked = true;
+  }
+  await next();
+});
 
 app.get("/health", (c) => c.json({ status: "ok", service: "titled-room" }));
 

@@ -2,6 +2,9 @@ import type { DurableObjectNamespace, D1Database, Fetcher } from "@cloudflare/wo
 
 export interface Env {
   ROOM_SESSION: DurableObjectNamespace;
+  // "production" makes IKEMEN_COORDINATOR_API_KEY's format check strict
+  // (see game-launchers.ts gameCoordinatorFor).
+  ENVIRONMENT?: string;
   AUTH_SERVICE_URL?: string;
   DB: D1Database;
   // Static assets binding for serving titled-room/client's built React app
