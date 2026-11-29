@@ -1,5 +1,5 @@
 import { join } from "path";
-import { SymmetricSignatureKey } from "@roster-lock/utils";
+import { SymmetricSignatureKey, assertSymmetricSignatureKey } from "@roster-lock/utils";
 
 // src/globals -> src -> single-host -> relay-server
 const RELAY_SERVER_DIR = join(__dirname, "../../..");
@@ -23,8 +23,12 @@ function enumEnv<T extends string>(name: string, allowed: readonly T[], fallback
   return value as T;
 }
 
+// 64 hex chars (32 bytes) - see @roster-lock/utils README "Symmetric
+// signing keys".
 export function getJWTSecret(): SymmetricSignatureKey {
-  return requireEnv("JWT_SECRET") as SymmetricSignatureKey;
+  const secret = requireEnv("JWT_SECRET");
+  assertSymmetricSignatureKey(secret, "JWT_SECRET");
+  return secret;
 }
 
 // Optional: bootstraps a single admin on first /admin/login with these

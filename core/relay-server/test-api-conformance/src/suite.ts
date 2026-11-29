@@ -19,7 +19,9 @@ export type ConformanceTestApi = {
 };
 
 export const CONFORMANCE_CONFIG: RelayHarnessConfig = {
-  jwtSecret: "conformance-test-jwt-secret-do-not-use-in-prod",
+  // A SymmetricSignatureKey (64 hex chars) - the relay's JWT signer rejects
+  // anything else. Test-only, not a real secret.
+  jwtSecret: "c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1",
   initialAdmin: { username: "conformance-admin", password: "conformance-password" },
 };
 
