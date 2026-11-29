@@ -4,6 +4,7 @@ import {
   castMessage,
 } from "./types";
 
+export { castMessage };
 export type { MessageBridgeMessage } from "./types";
 import { EventHandler } from "./event";
 import { RequestHandler } from "./request";

@@ -3,70 +3,65 @@
 Drives `@roster-lock/game-launcher-ikemen-go` all the way through match-agent:
 login, create/join a room, make a selection, sync + download over the relay,
 and **launch two real Ikemen GO windows** on your machine, one connecting to
-the other over direct-tcp via a small rendezvous coordinator.
+the other over direct-tcp via the direct-IP coordinator
+(`@roster-lock/direct-ip-coordinator-server`, run locally with wrangler).
 
-This is an interactive test, not a headless/CI-safe one - it needs a real
-Ikemen GO install and a display to actually show the two game windows.
+This is an interactive test, not a headless/CI-safe one - it needs a display
+for the two game windows, and you play the match.
 
 ## Prerequisites
 
 - Docker and Docker Compose.
-- A local Ikemen GO install, **v1.0.0-rc.2 or newer** (older builds fail to
-  load some of this example's characters - see
-  `roster-locks/readme.md`'s engine-version table).
 - Node/pnpm set up for this monorepo (`pnpm install` at the repo root).
+- Internet access: each match-agent downloads Ikemen GO's current release
+  from GitHub (ikemen-go's `getBinary`). No local install needed.
 
 ## Running it
 
 ```sh
 cd examples/mugen/integration
-pnpm run cli run --binary-location ~/Games/Ikemen-GO-1.0.0-rc.2/Ikemen_GO_Linux
+pnpm run cli run
 ```
 
 This will:
 1. `docker compose up` - download-provider, relay-room, auth-naive,
    titled-room, and direct-ip-coordinator.
-2. Build and start a single match-agent (shared by both simulated players,
-   same as `examples/full-local`'s own integration script).
-3. Install the ikemen-go plugin into match-agent from its local path (via
-   `installPlugin`'s local-path install, not the npm registry) and point it
-   at `--binary-location`.
-4. Register titled-room as a matchmaker and direct-ip-coordinator as a game
-   coordinator with relay-room's admin API. titled-room itself has no admin
-   API of its own - it only ever offers ikemen-go, so which game launcher
-   it allows and its coordinator address are hardcoded/env-configured (see
-   `examples/mugen/services/titled-room/src/game-launchers.ts` and
-   `services/env-vars/internal-urls.env`'s `GAME_COORDINATOR_ID`/
-   `IKEMEN_COORDINATOR_TCP_HOST`/`IKEMEN_COORDINATOR_TCP_PORT`).
+2. Build match-agent and start **one per player**, like two real machines:
+   each in its own temporary folder (pieces, plugins and their data,
+   config) - nothing under `~/roster-lock` is touched.
+3. Have each match-agent install, from this checkout rather than npm (the
+   published plugins lag behind): ikemen-go, the TS/JSON script and config
+   plugins, http + tar for downloading pieces, and
+   highest-winrate-locally (piece-selection-sort) to record results. Then
+   each has ikemen-go download and install Ikemen GO itself (`getBinary`),
+   and sets that player's hosting settings - the host "Likes Hosting".
+4. Register titled-room as a matchmaker with relay-room's admin API. The
+   direct-ip-coordinator isn't registered: relay-room trusts whatever
+   coordinator a registered matchmaker names in its signed create-room call
+   (webhook URLs plus a per-room key derived from an api key the two share,
+   so relay-room never holds the api key itself). titled-room itself has
+   no admin API of its own - it only ever offers ikemen-go, so which game
+   launcher it allows and its coordinator are hardcoded/env-configured (see
+   `examples/mugen/services/titled-room/src/game-launchers.ts`,
+   `services/env-vars/internal-urls.env`'s `IKEMEN_COORDINATOR_TYPE`/
+   `IKEMEN_COORDINATOR_URL`/`IKEMEN_COORDINATOR_WEBHOOK_URL`, and
+   `coordinator.env`'s `COORDINATOR_API_KEY`).
 5. Register and log in two simulated players against auth-naive, create/join
-   a room on titled-room, make a random selection each (matching
-   `roster-locks/mugen-simul.roster-lock.json`'s selection config), and mark
-   ready.
-6. Start the room once both are ready, sync selections and download the real
-   MUGEN pieces (`pieces/`) over the relay for both players.
-7. Call match-agent's `startGame` for both - one as direct-tcp host, one as
-   client - each spawning a real `Ikemen_GO` process, **each from its own
-   temp copy of your `--binary-location` install** (see below), one right
-   after the other. The client blocks on direct-ip-coordinator until the host
-   is confirmed listening before it connects (see
+   a room on titled-room (one round of `single` - one character a side), make
+   a random selection each (`roster-locks/mugen-single.roster-lock.json`),
+   and mark ready.
+6. Start the room once both are ready; each player's match-agent syncs
+   selections and downloads the real MUGEN pieces (`pieces/`) over the relay.
+7. Call each match-agent's `startGame` - each spawning a real `Ikemen_GO`
+   from its own install. Both starts negotiate with direct-ip-coordinator,
+   which only answers once both players have registered; on one computer it
+   has them connect over localhost (see
    `plugins/game-launcher/shared/direct-ip-coordinator`).
-
-### Why each player gets its own copy of the install
-
-Two Ikemen processes pointed at the *same* install directory write to its
-`save/`/config files concurrently and fail to establish netplay between them
-- confirmed by hand (two instances sharing one install failed to connect;
-copies of the folder run separately connected fine). `binaryLocation` is a
-match-agent-wide setting, and this script shares one match-agent between
-both simulated players, so `run.ts` copies your `--binary-location`'s
-install into two temp directories at startup and points each player at
-their own copy (cleaned up on exit, same as the piece/plugin temp folders).
-A real deployment doesn't hit this at all - each physical machine has its
-own single real install.
-
-The script then stays running (match-agent needs to keep running for the
-game processes it manages) - press Ctrl+C to stop match-agent and tear down
-docker compose. The two Ikemen windows keep running independently.
+8. **You play the round.** The script waits for both games to end and checks
+   the result was recorded: both match-agents' games report the same result,
+   both counted the game in their piece-selection-sort stats, and the
+   winner's added the win. Then it stops the match-agents and tears down
+   docker compose, exiting non-zero if anything wasn't recorded.
 
 ## Fast iteration
 

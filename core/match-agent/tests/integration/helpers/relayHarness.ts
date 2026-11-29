@@ -16,7 +16,6 @@ export function createSingleHostHarness(): RelayHarness {
       ...process.env,
       PORT: String(port),
       JWT_SECRET: config.jwtSecret,
-      GAME_COORDINATOR_ENCRYPTION_KEY: config.gameCoordinatorEncryptionKey,
       INITIAL_ADMIN_USERNAME: config.initialAdmin.username,
       INITIAL_ADMIN_PASSWORD: config.initialAdmin.password,
     },

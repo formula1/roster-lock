@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { importPluginPackage, PluginPackageType } from "./package";
 import { importPluginModule } from "./module";
-import { PluginType, PluginTypeMap, PLUGIN_TYPE_VALIDATORS } from "./plugin-types";
+import { PluginType, PluginTypeMap, validatePluginType } from "./plugin-types";
 import { fetchOfficialManifest, diffAgainstOfficial } from "./official-manifest";
 
 export { DEFAULT_PLUGIN_DIR, DEFAULT_REPO_URL, manifestUrlFromRepo } from "./constants";
@@ -55,8 +55,12 @@ function validatePluginShape(plugin: unknown, type: PluginType, packageName: str
   if (typeof plugin !== "object" || plugin === null) {
     throw new Error(`${packageName}: plugin must export an object`);
   }
-  if (!PLUGIN_TYPE_VALIDATORS[type](plugin as Record<string, unknown>)) {
-    throw new Error(`${packageName}: declares type "${type}" but does not implement the required interface`);
+  try {
+    validatePluginType(type, plugin);
+  } catch (e) {
+    throw new Error(
+      `${packageName}: declares type "${type}" but does not implement the required interface:\n${(e as Error).message}`
+    );
   }
 }
 

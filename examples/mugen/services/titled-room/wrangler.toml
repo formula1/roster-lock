@@ -27,6 +27,9 @@ database_name = "roster-lock-titled-room-db"
 database_id = "8c0daeb7-d695-4332-9444-c5e9301ffd4b" # local dev id; any UUID works for local persistence
 
 [vars]
+# "production" makes IKEMEN_COORDINATOR_API_KEY's format check strict (64 hex
+# chars); anything else only warns. Set it per deployed environment.
+ENVIRONMENT = "development"
 # Fixed relay server address rooms actually run on once started - never
 # client-supplied. Point this at a real deployment before /room/start will
 # work.
@@ -45,5 +48,11 @@ PUBLIC_RELAY_SERVER_URL = "http://localhost:8788"
 # relay-server's matchmakers table before /room/start will succeed.
 
 # ikemen-go's game coordinator - see game-launchers.ts's gameCoordinatorFor.
-# Unset entirely (the default here) means "no coordinator"; a deployment that
-# needs one sets all three (see examples/mugen's internal-urls.env).
+# Required: set IKEMEN_COORDINATOR_TYPE, IKEMEN_COORDINATOR_URL and
+# IKEMEN_COORDINATOR_WEBHOOK_URL (see examples/mugen's internal-urls.env), and
+# IKEMEN_COORDINATOR_API_KEY via `wrangler secret put` (it must match
+# the coordinator's COORDINATOR_API_KEY; the relay only ever gets per-room keys
+# derived from it; 64 hex chars, see core/utils/README.md "Symmetric
+# signing keys") - without them rooms
+# can't be created. The coordinator isn't registered with relay-server; this
+# matchmaker names it in each create-room call.

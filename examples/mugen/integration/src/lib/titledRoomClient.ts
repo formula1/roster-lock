@@ -23,7 +23,8 @@ export type StartRoomResult = {
   success: true,
   relayUrl: string,
   roomId: string,
-  coordinator: { host: string, port: number } | null,
+  // Always set: titled-room won't create a room without a coordinator.
+  coordinator: { type: string, url: string },
 };
 
 async function roomFetch(titledRoomUrl: string, token: string, path: string, init: RequestInit = {}): Promise<Response> {

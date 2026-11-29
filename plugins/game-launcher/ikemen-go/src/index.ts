@@ -7,30 +7,26 @@ import { validateBinaryLocation } from "./validateBinaryLocation";
 import { gameConfigSchema } from "./gameConfigSchema";
 import { validateGameConfig } from "./selectionValidation";
 import { getPreview, useDefaultPreview } from "./preview";
+import { canSupport, IKEMEN_PLATFORMS } from "./support";
+import { DIRECT_IP_COORDINATOR, directIpConnectionMode } from "@roster-lock/direct-ip-coordinator";
 
 const IkemenGo: GameLauncherPlugin<IkemenGameConfig> = {
   name: "ikemen-go",
   publicInfo: {
     title: "Ikemen GO",
     description: "Launches Ikemen GO straight into a match via its Quick-VS command line, skipping its own menus and select screen.",
+    supportedPlatforms: IKEMEN_PLATFORMS,
   },
-  // "room"/"internal" aren't handled by startGame yet - only claim modes
-  // that actually work today. See this package's readme.
-  supportedConnectionModes: ["direct-tcp"],
-  // Ikemen GO publishes 64-bit builds for Windows, Linux and macOS (both
-  // Intel and Apple Silicon) - see docs/v2/binary-location.md. No 32-bit
-  // entries: the Go toolchain build it ships from doesn't produce them.
-  supportedPlatforms: [
-    { platform: "win32", arch: "x64" },
-    { platform: "linux", arch: "x64" },
-    { platform: "darwin", arch: "x64" },
-    { platform: "darwin", arch: "arm64" },
-  ],
+  // Ikemen netplays over plain TCP: players connect through the direct-IP
+  // coordinator (see startGame). Its settings (hosting port, hosting
+  // preference) are each player's own.
+  supportedConnectionModes: { [DIRECT_IP_COORDINATOR]: directIpConnectionMode },
+  canSupport,
   engineSha: IKEMEN_ENGINE_SHA,
   gameConfigSchema,
-  // Nothing beyond binaryLocation is configurable yet - a preferred port only
-  // matters once "room" mode has a real bridge (direct-tcp's port is chosen
-  // at room-creation time and arrives via connectionConfig, not here).
+  // Nothing beyond binaryLocation is configurable - the hosting port and
+  // hosting preference are the direct-IP coordinator's settings (its
+  // connection mode's userArgs), not this plugin's.
   localConfigSchema: {},
 
   // Ikemen has no CLI flag for either of these - both are answered without

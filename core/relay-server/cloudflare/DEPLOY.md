@@ -52,26 +52,29 @@ npx wrangler d1 execute roster-lock-db-production --env production --remote \
 ### 2. Move secrets out of `wrangler.toml`
 
 `wrangler.toml` is committed to git and currently hardcodes `JWT_SECRET`,
-`GAME_COORDINATOR_ENCRYPTION_KEY`, `INITIAL_ADMIN_USERNAME`, and
-`INITIAL_ADMIN_PASSWORD` (`hello`/`world`) under the top-level `[vars]`. That's
+`INITIAL_ADMIN_USERNAME`, and `INITIAL_ADMIN_PASSWORD` (`hello`/`world`) under the top-level `[vars]`. That's
 fine for local dev, but two things to fix before going to production:
 
 - **Named environments don't inherit top-level `[vars]`.** As written,
-  `[env.production]` only sets `ENVIRONMENT` — the other four vars would be
+  `[env.production]` only sets `ENVIRONMENT` — the other three vars would be
   `undefined` in the deployed production Worker.
 - Secrets shouldn't live in plaintext in git regardless. Use `wrangler secret`
   instead, which stores them encrypted server-side per environment:
 
 ```sh
 npx wrangler secret put JWT_SECRET --env production
-npx wrangler secret put GAME_COORDINATOR_ENCRYPTION_KEY --env production
 npx wrangler secret put INITIAL_ADMIN_USERNAME --env production
 npx wrangler secret put INITIAL_ADMIN_PASSWORD --env production
 ```
 
+In production (`ENVIRONMENT = "production"`), `JWT_SECRET` must be 64 hex
+characters (32 bytes). Generate it with `openssl rand -hex 32`. Any other
+format makes admin login fail; outside production it only logs a warning
+(see `core/utils/README.md`, "Symmetric signing keys").
+
 Once these are set as secrets, remove them from `[env.production.vars]` in
 `wrangler.toml` (leave `ENVIRONMENT = "production"` as a plain var). Rotate
-the JWT secret and encryption key rather than reusing the dev values checked
+the JWT secret rather than reusing the dev values checked
 into git.
 
 ## Deploying

@@ -2,6 +2,9 @@ import type { DurableObjectNamespace, D1Database, Fetcher } from "@cloudflare/wo
 
 export interface Env {
   ROOM_SESSION: DurableObjectNamespace;
+  // "production" makes IKEMEN_COORDINATOR_API_KEY's format check strict
+  // (see game-launchers.ts gameCoordinatorFor).
+  ENVIRONMENT?: string;
   AUTH_SERVICE_URL?: string;
   DB: D1Database;
   // Static assets binding for serving titled-room/client's built React app
@@ -23,21 +26,29 @@ export interface Env {
   // This matchmaker's own signing identity, used to prove create-room calls
   // to the relay server come from a legitimate, admin-registered matchmaker
   // (see core/relay-server's matchmakers table). Provisioned as Worker
-  // secrets (`wrangler secret put`), not generated-and-persisted-to-disk like
-  // examples/multi-game-room's Node-based equivalent - Workers has no local
-  // filesystem to persist a generated keypair to across restarts.
+  // secrets (`wrangler secret put`), not generated-and-persisted-to-disk -
+  // Workers has no local filesystem to persist a generated keypair to across restarts.
   MATCHMAKER_PUBLIC_KEY?: string;
   MATCHMAKER_SECRET_KEY?: string;
-  // ikemen-go's game coordinator (rendezvous address for direct-tcp netplay)
-  // - deployment-configured env vars, not admin-managed (see game-launchers.ts's
-  // gameCoordinatorFor). Names match examples/mugen's own
-  // IKEMEN_COORDINATOR_TCP_HOST/PORT (see internal-urls.env) rather than a
-  // separate GAME_COORDINATOR_HOST/PORT pair, since this deployment already
-  // has those. Unset entirely means "no coordinator" (false); setting
-  // GAME_COORDINATOR_ID requires both HOST and PORT too.
-  GAME_COORDINATOR_ID?: string;
-  IKEMEN_COORDINATOR_TCP_HOST?: string;
-  IKEMEN_COORDINATOR_TCP_PORT?: string;
+  // ikemen-go's game coordinator (a direct-IP coordinator,
+  // @roster-lock/direct-ip-coordinator-server) - deployment-configured env
+  // vars, not admin-managed (see game-launchers.ts's gameCoordinatorFor).
+  // The relay server doesn't register coordinators - this matchmaker names
+  // its own in each create-room call: IKEMEN_COORDINATOR_WEBHOOK_URL is the
+  // base URL the relay POSTs room-complete/room-failure webhooks to, and
+  // IKEMEN_COORDINATOR_API_KEY the api key shared with the coordinator - the
+  // relay never gets it, only a per-room key derived from it to sign those
+  // webhooks with (see relayCoordinatorFor). IKEMEN_COORDINATOR_TYPE is
+  // which kind it is (one of ikemen-go's
+  // supportedConnectionModes, e.g. "direct-ip") - the matchmaker's choice,
+  // so a deployment can run, say, a ranked one through a different
+  // coordinator; IKEMEN_COORDINATOR_URL the URL players' match-agents
+  // connect to. All required - without them rooms can't be created (see
+  // gameCoordinatorFor).
+  IKEMEN_COORDINATOR_TYPE?: string;
+  IKEMEN_COORDINATOR_URL?: string;
+  IKEMEN_COORDINATOR_WEBHOOK_URL?: string;
+  IKEMEN_COORDINATOR_API_KEY?: string;
 }
 
 // Opaque login-identity string handed back by whichever auth backend a

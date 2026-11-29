@@ -5,7 +5,30 @@ import { RoomMachine } from "../../relay";
 import { PlayerId, Sha256 } from "../../shared";
 import type { AnySchema, JSONSchemaType } from "ajv";
 
-export type ConnectionMode = "direct-tcp" | "room" | "internal";
+// Which coordinator connects the players' machines - e.g. "direct-ip"
+// (@roster-lock/direct-ip-coordinator). A string, not a closed union: new
+// coordinators live in plugins/game-launcher/shared, and a game launcher
+// lists the ones it supports (GameLauncherPlugin.supportedConnectionModes).
+export type CoordinatorType = string;
+
+// One coordinator a game launcher can connect through. userArgs are this
+// machine's own settings for it (a port, a hosting preference, ...), set by
+// the player through a form rendered from the schema (@rjsf/core) and
+// stored by match-agent - never chosen by a matchmaker.
+export type ConnectionModeOption<T = any> = {
+  title: string,
+  description: string,
+  userArgs: AnySchema,
+  defaultArgs: T,
+  // Optional: checks whether this machine can connect through the
+  // coordinator at config.url with its own userArgs (e.g. can other players
+  // reach its hosting port) - before a match depends on it. The result is
+  // the coordinator's own shape (JSON-serializable): match-agent passes it
+  // back untouched to whoever asked (a matchmaker, which picked this
+  // coordinator and so knows how to read it). Network knowledge stays with
+  // the coordinator, never with match-agent.
+  testConnection?: (config: ConnectionConfig & { userArgs: T }) => Promise<unknown>,
+};
 
 // Mirrors NodeJS.Platform/NodeJS.Architecture (node_modules/@types/node's
 // process.d.ts) rather than importing them - this package deliberately
@@ -29,46 +52,41 @@ export type PlatformTarget = {
   arch: ArchName,
 };
 
-// The two variants shared as-is between ConnectionSetup and ConnectionConfig
-// below - neither needs anything resolved before a plugin can use it.
-type RoomOrInternalConnection = (
-  // The room's actual connection work happens entirely on the game side -
-  // `version` just tells it which of its own supported approaches to use
-  // (see GameLauncherPlugin.supportedRoomVersions), `url` is where it does
-  // that work. No separate protocol field: whatever `version` names already
-  // implies its protocol.
-  | { type: "room", version: string, url: string }
-  // The game has its own online connection story - roster-lock hands it a
-  // selection and gets out of the way.
-  | { type: "internal" }
-);
+// What a matchmaker hands match-agent's start-game route: which coordinator
+// the match uses and where it is. The coordinator - not the matchmaker -
+// decides who hosts and how everyone connects. A matchmaker may pick
+// different coordinators for different kinds of match (say, peer-to-peer
+// for casual play, a relay for ranked).
+export type ConnectionSetup = {
+  type: CoordinatorType,
+  url: string,
+};
 
-// What a matchmaker/caller hands to match-agent's start-game route - a
-// direct-tcp room's host address isn't knowable upfront by whoever builds
-// this (it may be behind NAT, or simply not yet bound its listen socket), so
-// both variants instead carry the address of a small rendezvous coordinator
-// (see plugins/game-launcher/shared/direct-ip-coordinator and
-// docs/v2/ikemen-go/game-coordinator.md) rather than a resolved address.
-// match-agent's GameLauncher.startGame is what turns this into a
-// ConnectionConfig below before a plugin ever sees it - no plugin talks to a
-// coordinator itself.
-export type ConnectionSetup = (
-  | { type: "direct-tcp", party: "host", port: number, coordinator: { host: string, port: number } }
-  | { type: "direct-tcp", party: "client", port: number, coordinator: { host: string, port: number } }
-  | RoomOrInternalConnection
-);
+// What GameLauncherPlugin.startGame receives: the setup plus this machine's
+// own userArgs for that coordinator (its stored settings over the mode's
+// defaultArgs, checked against userArgs' schema). The plugin connects
+// through the coordinator itself.
+export type ConnectionConfig = ConnectionSetup & {
+  userArgs: unknown,
+};
 
-// What a GameLauncherPlugin's startGame actually receives - direct-tcp is
-// already resolved by this point (see ConnectionSetup above), so a plugin
-// only ever deals with an address to dial, never a coordinator of its own.
-export type ConnectionConfig = (
-  | { type: "direct-tcp", party: "host", port: number }
-  // hostIp is what a coordinator (or whatever else resolved this) reported
-  // - the same value startGame would otherwise have had to go discover
-  // itself.
-  | { type: "direct-tcp", party: "client", port: number, hostIp: string }
-  | RoomOrInternalConnection
-);
+// Thrown from GameLauncherPlugin.startGame when the coordinator couldn't
+// connect the players' machines. `stage` is the coordinator's own name for
+// where it broke (direct-ip-coordinator: "coordinator", "pairing" or
+// "webrtc"), so a matchmaker can tell a player's network problem from a
+// service problem. Checked by `code`, not instanceof: the plugin and its
+// caller may hold different copies of this package.
+export class ConnectionFailedError<Stage extends string = string> extends Error {
+  readonly code = "connection_failed";
+  constructor(message: string, readonly stage: Stage) {
+    super(message);
+    this.name = "ConnectionFailedError";
+  }
+}
+
+export function isConnectionFailedError(error: unknown): error is ConnectionFailedError {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "connection_failed";
+}
 
 export type GameProcessHandle = {
   // Fires when the process this plugin is directly watching exits - not
@@ -93,9 +111,49 @@ export type GameProcessHandle = {
 // ended (e.g. by parsing an engine-specific end-of-match log). The framework's
 // own gameEnded implementation (see StartGameArgs.gameEnded) is what fans
 // this out to installed piece-selection-sort plugins' handleGameComplete.
+//
+// Results differ by game - a fighting game has winners, a racing game a
+// finishing order - so `value` is whatever the game produces. A matchmaker
+// built for a game reads `value` directly. `kind` names the shape of `value`,
+// so a consumer that doesn't know the game (piece-selection-sort plugins)
+// can still use results of a shape it recognises, and so a logged result
+// says what it is. The well-known kinds are below; anything else is the
+// game's own.
 export type GameEndedResult = {
-  winners: Array<PlayerId>,
+  kind: string,
+  value: unknown,
 };
+
+export const GAME_RESULT_KINDS = {
+  // value: { winners: Array<PlayerId> } - everyone else lost.
+  winners: "winners",
+  // value: { placements: Array<Array<PlayerId>> } - finishing order, best
+  // first; players sharing an inner array tied.
+  placement: "placement",
+} as const;
+
+export type WinnersResult = { kind: typeof GAME_RESULT_KINDS.winners, value: { winners: Array<PlayerId> } };
+export type PlacementResult = { kind: typeof GAME_RESULT_KINDS.placement, value: { placements: Array<Array<PlayerId>> } };
+
+function isStringArray(value: unknown): value is Array<string> {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+// The winners of a result of a well-known kind (a placement's first place),
+// or null for a kind this doesn't know or a malformed value.
+export function readWinners(result: GameEndedResult): Array<PlayerId> | null {
+  const value = result.value as Record<string, unknown> | null;
+  if (!value || typeof value !== "object") return null;
+  if (result.kind === GAME_RESULT_KINDS.winners) {
+    return isStringArray(value.winners) ? value.winners : null;
+  }
+  if (result.kind === GAME_RESULT_KINDS.placement) {
+    const placements = value.placements;
+    if (!Array.isArray(placements) || !placements.every(isStringArray)) return null;
+    return placements[0] ?? [];
+  }
+  return null;
+}
 
 // What a game-launcher plugin's getPreview/useDefaultPreview resolve to -
 // "image" covers every sprite-based engine (Ikemen included); "model" is
@@ -147,20 +205,28 @@ export type StartGameArgs<T> = {
   gameEnded: (result: GameEndedResult) => void,
 };
 
+// Whether a game launcher can run on a particular machine - see
+// GameLauncherPlugin.canSupport. `reason` is for the player ("Ikemen GO
+// v1.0.0 has no Intel Mac build").
+export type SupportCheck =
+  | { supported: true }
+  | { supported: false, reason: string };
+
 export type GameLauncherPlugin<T> = {
   name: string,
   publicInfo: {
     title: string,
     description: string,
+    // The machines this game runs on, for a player to see before installing
+    // anything ("Windows x64, Linux x64, macOS Apple Silicon"). Display only:
+    // whether it runs on *this* machine is canSupport's answer.
+    supportedPlatforms: Array<PlatformTarget>,
   },
-  // Which ConnectionConfig["type"] values this plugin actually knows how to
-  // consume in startGame - not just "would make sense for", since a mode
-  // like "room" typically depends on unbuilt bridge infrastructure. Only
-  // declare a mode once startGame genuinely handles it.
-  supportedConnectionModes: Array<ConnectionMode>,
-  // Which ConnectionConfig["room"]["version"] values this plugin supports.
-  // Only meaningful if "room" is in supportedConnectionModes.
-  supportedRoomVersions?: Array<string>,
+  // The coordinators this plugin's startGame can connect players through, by
+  // CoordinatorType - usually imported from the coordinator's own package
+  // (plugins/game-launcher/shared). Only list one startGame genuinely
+  // handles: a matchmaker refuses a match whose coordinator isn't here.
+  supportedConnectionModes: Record<CoordinatorType, ConnectionModeOption>,
   // Identifies which RosterLockEngineConfig["pieceDefinitions"] shape this
   // plugin was built against - a hash of that shape alone (not engine.name,
   // engine.version, or engine.officialSelections, which are roster-author
@@ -177,12 +243,12 @@ export type GameLauncherPlugin<T> = {
   // preferred direct-tcp port). Excludes binaryLocation, which every Game
   // Runner has by definition - see the functions below. Set even when empty.
   localConfigSchema: AnySchema,
-  // Every platform/arch this plugin knows how to run on at all, independent
-  // of whether any particular binaryLocation currently has a binary for one
-  // of them - see docs/v2/binary-location.md. Lets a browsing/install UI
-  // warn "not supported on macOS" before the user has configured a
-  // binaryLocation to check against.
-  supportedPlatforms: Array<PlatformTarget>,
+  // Can this game run on `target` (usually the player's own machine)? Asked
+  // before anything is installed - no binaryLocation - so a player knows
+  // ahead of time, and a matchmaker can tell them before they join a room.
+  // May look further than the platform/arch (an OS version, the upstream
+  // release actually having a build for it); a "no" carries the reason.
+  canSupport: (target: PlatformTarget) => Promise<SupportCheck>,
 
   // binaryLocation is resolved locally (e.g. from match-agent's own config)
   // and is what "disabled until configured" is about - every function below
@@ -223,7 +289,7 @@ export type GameLauncherPlugin<T> = {
   // platform/arch is covered by whatever it returns, but a plugin may
   // include other platforms' binaries in the same returned folder too as a
   // side effect (e.g. one upstream artifact that already bundles every
-  // platform) - callers never loop over supportedPlatforms to force full
+  // platform) - callers never loop over publicInfo.supportedPlatforms to force full
   // coverage themselves. Likewise a plugin whose engine needs more than
   // just the one executable (e.g. a sibling asset pack) fetches/extracts
   // everything it needs into that same returned folder in one call,

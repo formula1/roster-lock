@@ -6,8 +6,10 @@ import { useMatchAgent } from "../context/MatchAgentContext";
 import {
   getGameLauncherSettings, setGameLauncherSettings, getGameLauncherVersion, updateGameLauncherBinary,
   validateGameLauncherBinaryLocation, listAvailableGameLaunchers, pickGameLauncherBinaryLocation,
-  listGameLauncherBinaries, removeGameLauncherBinary, DownloadedGameLauncherBinary,
+  listGameLauncherBinaries, removeGameLauncherBinary, DownloadedGameLauncherBinary, ConnectionModeInfo,
+  AvailableGameLauncher,
 } from "../api/matchAgent";
+import { MachineSupport } from "./MachineSupport";
 
 // A schema with no declared properties renders nothing useful in rjsf - most
 // plugins (e.g. ikemen-go today) have nothing beyond binaryLocation, so this
@@ -40,6 +42,14 @@ export function GameLauncherSettingsForm({ pluginName }: { pluginName: string })
   // stored *value* (GameLauncherLocalSettings), never the plugin's schema.
   const [localConfigSchema, setLocalConfigSchema] = useState<unknown>(null);
   const [localConfig, setLocalConfig] = useState<unknown>(undefined);
+  // This machine's own settings for each coordinator the plugin can connect
+  // through (AvailableGameLauncher.supportedConnectionModes) - e.g. the
+  // direct-IP coordinator's hosting port and hosting preference. Stored as
+  // connectionArgs, by coordinator type; a mode not yet saved shows its
+  // defaultArgs.
+  const [connectionModes, setConnectionModes] = useState<Record<string, ConnectionModeInfo>>({});
+  const [connectionArgs, setConnectionArgs] = useState<Record<string, unknown>>({});
+  const [launcherInfo, setLauncherInfo] = useState<AvailableGameLauncher | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Everything getBinary has put under this plugin's own dataDir so far -
@@ -74,7 +84,11 @@ export function GameLauncherSettingsForm({ pluginName }: { pluginName: string })
       .then(([s, available]) => {
         setBinaryLocation(s.binaryLocation ?? "");
         setLocalConfig(s.localConfig);
-        setLocalConfigSchema(available.find((a) => a.pluginName === pluginName)?.localConfigSchema ?? null);
+        setConnectionArgs(s.connectionArgs ?? {});
+        const launcher = available.find((a) => a.pluginName === pluginName);
+        setLauncherInfo(launcher ?? null);
+        setLocalConfigSchema(launcher?.localConfigSchema ?? null);
+        setConnectionModes(launcher?.supportedConnectionModes ?? {});
         return validate(s.binaryLocation ?? "");
       })
       .catch((e) => setError(e.message));
@@ -88,7 +102,10 @@ export function GameLauncherSettingsForm({ pluginName }: { pluginName: string })
   // so any caller that wants a freshly-picked/edited location validated has
   // to persist it first, otherwise it'd just re-validate the old one.
   const persistAndValidate = async (location: string) => {
-    await setGameLauncherSettings(settings.url, settings.authCode, pluginName, { binaryLocation: location, localConfig });
+    // One whole-settings write: everything the form holds goes out together.
+    await setGameLauncherSettings(settings.url, settings.authCode, pluginName, {
+      binaryLocation: location, localConfig, connectionArgs,
+    });
     await validate(location);
   };
 
@@ -168,6 +185,7 @@ export function GameLauncherSettingsForm({ pluginName }: { pluginName: string })
 
   return (
     <div className="game-launcher-settings-form">
+      {launcherInfo && <MachineSupport launcher={launcherInfo} />}
       <label>
         Binary location
         <input value={binaryLocation} onChange={(e) => setBinaryLocation(e.target.value)} />
@@ -185,6 +203,19 @@ export function GameLauncherSettingsForm({ pluginName }: { pluginName: string })
           uiSchema={{ "ui:submitButtonOptions": { norender: true } }}
         />
       )}
+      {Object.entries(connectionModes).filter(([, mode]) => hasProperties(mode.userArgs)).map(([type, mode]) => (
+        <fieldset key={type} className="game-launcher-connection-mode">
+          <legend>{mode.title}</legend>
+          <p>{mode.description}</p>
+          <Form
+            schema={mode.userArgs as RJSFSchema}
+            formData={connectionArgs[type] ?? mode.defaultArgs}
+            validator={validator}
+            onChange={(e) => setConnectionArgs((prev) => ({ ...prev, [type]: e.formData }))}
+            uiSchema={{ "ui:submitButtonOptions": { norender: true } }}
+          />
+        </fieldset>
+      ))}
       <button type="button" disabled={busy} onClick={save}>Save</button>
       <button type="button" disabled={busy || !binaryLocation} onClick={checkVersion}>Check version</button>
       <button type="button" disabled={busy} onClick={download}>Download / update</button>

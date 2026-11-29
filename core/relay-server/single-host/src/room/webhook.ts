@@ -1,49 +1,47 @@
-import { ENCRYPTION, SIGNATURE, canonicalJSONStringify } from "@roster-lock/utils";
-import { RoomConfig } from "@roster-lock/types";
-import { gameCoordinatorsModel } from "../models";
-import { getGameCoordinatorEncryptionKey } from "../globals";
+import { SIGNATURE, canonicalJSONStringify } from "@roster-lock/utils";
+import {
+  RoomConfig, RoomCoordinator, RoomWebhookPayload, RoomFailureWebhookPayload,
+} from "@roster-lock/types";
 
 type SymmetricSignatureKey = Parameters<typeof SIGNATURE.SYMMETRIC.createSignature>[0];
 
+// The coordinator comes straight from the room's config - the matchmaker
+// that created the room named it (see RoomCoordinator), so there's nothing to
+// look up.
 export async function successWebhook(config: RoomConfig) {
   // `false` is a deliberate "this room has no game coordinator" choice
-  // (see RoomConfig.coordinatorId) - nothing to notify, not an error.
-  if (config.coordinatorId === false) return;
-
-  const coordinator = await gameCoordinatorsModel.getById(config.coordinatorId);
-  if (!coordinator) throw new Error("Room not found");
-  await runWebhook(
-    coordinator.apiKeyEncrypted,
-    coordinator.successWebhookUrl,
-    { ...config, timestamp: Date.now() }
-  );
+  // (see RoomConfig.coordinator) - nothing to notify, not an error.
+  if (config.coordinator === false) return;
+  const body: RoomWebhookPayload = { ...webhookConfig(config, config.coordinator), timestamp: Date.now() };
+  await runWebhook(config.coordinator.webhookKey, config.coordinator.successWebhookUrl, body);
 }
 
 export async function failWebhook(config: RoomConfig, reason: string, failedMachine: string) {
-  if (config.coordinatorId === false) return;
-
-  const coordinator = await gameCoordinatorsModel.getById(config.coordinatorId);
-  if (!coordinator) throw new Error("Room not found");
-  if (!coordinator.failureWebhookUrl) return;
-  await runWebhook(coordinator.apiKeyEncrypted, coordinator.failureWebhookUrl, {
-    ...config,
+  if (config.coordinator === false) return;
+  if (!config.coordinator.failureWebhookUrl) return;
+  const body: RoomFailureWebhookPayload = {
+    ...webhookConfig(config, config.coordinator),
     failedReason: reason,
     failedMachine,
     timestamp: Date.now(),
-  });
+  };
+  await runWebhook(config.coordinator.webhookKey, config.coordinator.failureWebhookUrl, body);
 }
 
-async function runWebhook(apiKeyEncrypted: string, url: string, body: any) {
-  const apiKey = await ENCRYPTION.SYMMETRIC.decryptValue(
-    getGameCoordinatorEncryptionKey(),
-    apiKeyEncrypted
-  ) as string;
+// Everything but the coordinator itself - its webhookKey must never be
+// sent anywhere - plus the nonce the coordinator re-derives that key with.
+function webhookConfig(
+  { coordinator: _coordinator, ...rest }: RoomConfig, coordinator: RoomCoordinator,
+): Omit<RoomWebhookPayload, "timestamp"> {
+  return { ...rest, webhookKeyNonce: coordinator.webhookKeyNonce };
+}
 
+async function runWebhook(webhookKey: RoomCoordinator["webhookKey"], url: string, body: any) {
   const webhookController = new AbortController();
   const timeoutController = new AbortController();
   try {
     await Promise.race([
-      runFetch(apiKey, url, body, webhookController.signal),
+      runFetch(webhookKey, url, body, webhookController.signal),
       delay(5_000, timeoutController.signal).then(() => {
         throw new Error("Webhook timeout");
       }),

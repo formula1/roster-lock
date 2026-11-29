@@ -11,7 +11,7 @@ import { loadEnvVars } from "../../integration/src/lib/env";
 import { ROSTER_LOCK_PATH, ENV_VARS_DIR, REPO_ROOT, MUGEN_DIR } from "../../integration/src/constants";
 import { requiredPickCounts } from "../src/lib/roster";
 import { buildMatchAgent, preparePlayerMatchAgent, PlayerMatchAgent, IKEMEN_PLUGIN_NAME } from "../src/lib/matchAgentProcess";
-import { startViteServer, MATCH_AGENT_CLIENT_PORT, TITLED_ROOM_CLIENT_PORT } from "../src/lib/viteServers";
+import { startViteServer, MATCH_AGENT_CLIENT_PORT, TITLED_ROOM_CLIENT_PORT, seedMatchmakerUrl } from "../src/lib/viteServers";
 
 // Same shape as tests/mugen.spec.ts, but driven as a plain script instead of
 // through the playwright test-runner lifecycle - that lifecycle's afterAll
@@ -201,6 +201,7 @@ async function retryUntilVisible(
 async function connectAndLogin(
   page: Page, matchAgent: PlayerMatchAgent, credentials: { username: string, password: string }
 ): Promise<FrameLocator> {
+  await seedMatchmakerUrl(page);
   await page.goto(MATCH_AGENT_CLIENT_URL);
 
   // No dedicated /connect URL/"Connected." confirmation to wait for anymore - App.tsx's
@@ -338,7 +339,11 @@ async function makeSelection(
 
 async function waitForGameRunning(page: Page): Promise<void> {
   await page.getByRole("heading", { name: "Downloading" }).waitFor({ timeout: 30_000 });
-  await page.getByRole("heading", { name: "Games" }).waitFor({ timeout: 5 * 60 * 1000 });
+  // The match run stays on /match-making (its lightbox hides behind a
+  // "Match in progress" bar once the game starts) - open Games to show it.
+  await waitForText(page.locator(".match-run-bar"), "Match in progress", 5 * 60 * 1000);
+  await page.getByRole("link", { name: "Games" }).click();
+  await page.getByRole("heading", { name: "Games" }).waitFor({ timeout: 15_000 });
   const row = page.locator(".game-process-row").first();
   await waitForText(row, "Running", 30_000);
 }

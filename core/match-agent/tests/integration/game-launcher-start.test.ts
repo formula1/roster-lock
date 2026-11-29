@@ -43,7 +43,7 @@ describe("POST /v1/game-launcher/:pluginName/start", () => {
     expect((await errorBody(res)).error).toMatch(/binaryLocation/);
   });
 
-  it("400s on a connectionConfig the type doesn't allow (e.g. an unknown type)", async () => {
+  it("400s on a connectionConfig that doesn't name a coordinator's url", async () => {
     const server = await setup();
     await configureBinaryLocation(server);
 
@@ -51,7 +51,7 @@ describe("POST /v1/game-launcher/:pluginName/start", () => {
       method: "POST",
       headers: { ...auth(server), "Content-Type": "application/json" },
       body: JSON.stringify({
-        connectionConfig: { type: "carrier-pigeon" },
+        connectionConfig: { type: "direct-ip" },
         currentMachine: { machineId: "m1", publicKey: "pk", privateKey: "sk" },
         allMachines: [],
         selectionResult: {},
@@ -72,7 +72,7 @@ describe("POST /v1/game-launcher/:pluginName/start", () => {
       method: "POST",
       headers: { ...auth(server), "Content-Type": "application/json" },
       body: JSON.stringify({
-        connectionConfig: { type: "direct-tcp", party: "host", port: 7000 },
+        connectionConfig: { type: "direct-ip", url: "http://coordinator.test" },
       }),
     });
     expect(res.status).toBe(400);

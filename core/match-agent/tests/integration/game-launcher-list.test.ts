@@ -48,8 +48,13 @@ describe("GET /v1/game-launcher/available", () => {
     const [runner] = body;
     expect(runner.pluginName).toBe("@roster-lock/game-launcher-ikemen-go");
     expect(runner.publicInfo).toMatchObject({ title: expect.any(String), description: expect.any(String) });
-    expect(runner.supportedConnectionModes).toEqual(["direct-tcp"]);
-    expect(runner.supportedRoomVersions).toBeUndefined();
+    // The direct-IP coordinator, with its per-machine settings form.
+    expect(Object.keys(runner.supportedConnectionModes as object)).toEqual(["direct-ip"]);
+    expect((runner.supportedConnectionModes as Record<string, any>)["direct-ip"]).toMatchObject({
+      title: expect.any(String),
+      userArgs: { type: "object", properties: { hostPort: expect.any(Object), hostPreference: expect.any(Object) } },
+      defaultArgs: { hostPort: 7000, hostPreference: "Willing to Host" },
+    });
     // A real sha256 hex digest, not a placeholder - proves engineSha survived
     // the plugin's own module boundary (install -> import -> JSON response),
     // not just that the field exists.

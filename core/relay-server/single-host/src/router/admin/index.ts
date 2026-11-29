@@ -41,7 +41,7 @@ type AuthedAdmin = JWTPayload & { id: string };
 // the same way Express middleware sets req.user.
 type AuthedRequest = HTTPRequest & { admin: AuthedAdmin };
 
-// Exported so matchmaker/game-coordinator routers can reuse the same gate,
+// Exported so the matchmaker router can reuse the same gate,
 // mirroring relay-server-cf's `import { requireAuth } from './admins'`.
 export const requireAuth: HTTPRequestHandler = async (request, params, next) => {
   const authHeader = request.req.headers["authorization"];

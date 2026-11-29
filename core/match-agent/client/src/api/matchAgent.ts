@@ -5,21 +5,29 @@
 // @roster-lock/ts-client - see that package's README/index.ts for the
 // asset-loading surface games actually consume.
 
-import { PlatformTarget, PiecePreview, RosterLockV1Config, RosterLockPiece } from "@roster-lock/types";
+import { PlatformTarget, PiecePreview, RosterLockV1Config, RosterLockPiece, GameEndedResult, ConnectionSetup, TestConnectionResponse } from "@roster-lock/types";
 import { MessageBridge } from "@roster-lock/utils";
 
 export type GameLauncherLocalSettings = {
   binaryLocation?: string,
   localConfig?: unknown,
+  // This machine's userArgs per connection mode (coordinator type).
+  connectionArgs?: Record<string, unknown>,
 };
+
+// core/types' ConnectionModeOption, as JSON.
+export type ConnectionModeInfo = { title: string, description: string, userArgs: unknown, defaultArgs: unknown };
 
 export type AvailableGameLauncher = {
   pluginName: string,
   version: string,
-  publicInfo: { title: string, description: string },
-  supportedConnectionModes: Array<string>,
-  supportedRoomVersions?: Array<string>,
-  supportedPlatforms: Array<PlatformTarget>,
+  // supportedPlatforms: the machines the game runs on, for display.
+  publicInfo: { title: string, description: string, supportedPlatforms: Array<PlatformTarget> },
+  // By coordinator type: each mode's per-machine settings form (userArgs).
+  supportedConnectionModes: Record<string, ConnectionModeInfo>,
+  // Whether it runs on this computer (the plugin's canSupport, checked by
+  // match-agent), with the reason when it doesn't.
+  support: { supported: true } | { supported: false, reason: string },
   engineSha: string,
   gameConfigSchema: unknown,
   localConfigSchema: unknown,
@@ -35,7 +43,10 @@ async function matchAgentFetch(
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(body.error || `Match agent request to ${path} failed (${res.status})`);
+    // context carries structured detail, e.g. { code: "connection_failed" }.
+    throw Object.assign(new Error(body.error || `Match agent request to ${path} failed (${res.status})`), {
+      context: body.context,
+    });
   }
   return res;
 }
@@ -235,6 +246,18 @@ export type GameProcessSummary = {
   handleId: string,
   pluginName: string,
   exited: false | { code: number },
+  relayRoomId: string,
+  // Set once the plugin reported a winner (see TrustedGameResult).
+  result: GameEndedResult | null,
+};
+
+// A result the game-launcher plugin read from the game itself (its
+// gameEnded) - pushed by gameProcessesWs as its own "trustedResult" event.
+export type TrustedGameResult = {
+  handleId: string,
+  pluginName: string,
+  relayRoomId: string,
+  result: GameEndedResult,
 };
 
 export async function listGameProcesses(
@@ -250,7 +273,8 @@ export async function listGameProcesses(
 // unsubscribe function that closes the socket.
 export function subscribeToGameProcesses(
   matchAgentUrl: string, authCode: string,
-  onUpdate: (processes: Array<GameProcessSummary>) => void, onError: (error: Error) => void
+  onUpdate: (processes: Array<GameProcessSummary>) => void, onError: (error: Error) => void,
+  onTrustedResult?: (result: TrustedGameResult) => void,
 ): () => void {
   const wsUrl = new URL("/v1/game-launcher/processes", matchAgentUrl);
   wsUrl.protocol = wsUrl.protocol === "https:" ? "wss:" : "ws:";
@@ -261,6 +285,7 @@ export function subscribeToGameProcesses(
   ws.addEventListener("message", (event) => bridge.handleMessage(JSON.parse(event.data)));
   ws.addEventListener("error", () => onError(new Error("Lost connection to match agent")));
   bridge.onEvent("processes", (processes) => onUpdate(processes));
+  if (onTrustedResult) bridge.onEvent("trustedResult", (result) => onTrustedResult(result));
 
   return () => ws.close();
 }
@@ -358,5 +383,24 @@ export async function listDirectory(
   if (extension) params.set("extension", extension);
   const query = params.toString();
   const res = await matchAgentFetch(matchAgentUrl, authCode, `/util/file-system/list${query ? `?${query}` : ""}`);
+  return res.json();
+}
+
+// Runs the game launcher's own connection test for a coordinator
+// (ConnectionModeOption["testConnection"]) with this machine's settings for
+// it. The result is the coordinator's, untouched - match-agent doesn't
+// interpret network results; whoever picked the coordinator (a matchmaker)
+// does.
+export async function testGameLauncherConnection(
+  matchAgentUrl: string, authCode: string, pluginName: string, connectionConfig: ConnectionSetup
+): Promise<TestConnectionResponse> {
+  const res = await matchAgentFetch(
+    matchAgentUrl, authCode, `/v1/game-launcher/${encodeURIComponent(pluginName)}/test-connection`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ connectionConfig }),
+    }
+  );
   return res.json();
 }

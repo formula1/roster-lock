@@ -10,22 +10,31 @@ const app = new Hono<{ Bindings: Env }>();
 // Middleware
 app.use('*', cors());
 
+// Workers have no startup hook that can see env, so check keys on the first
+// request each isolate serves - before routing, so a bad JWT_SECRET in
+// production fails every route, not only the admin ones that use it. A
+// failed check isn't remembered, so it fails every request until fixed.
+let keysChecked = false;
+app.use('*', async (c, next) => {
+  if (!keysChecked) {
+    jwtSecret(c.env);
+    keysChecked = true;
+  }
+  await next();
+});
+
 // Health check
 app.get('/', (c) => {
   return c.json({ status: 'ok', service: 'roster-lock-relay' });
 });
 
 // ============= Admin Routes =============
-import { app as adminRouter } from './admins';
+import { app as adminRouter, jwtSecret } from './admins';
 app.route('/admin', adminRouter);
 
 // ============= Matchmaker Routes =============
 import { app as matchmakerRouter } from './matchmaker';
 app.route('/matchmaker', matchmakerRouter);
-
-// ============= Game Coordinator Routes =============
-import { app as gameCoordinatorRouter } from "./game-coordinator";
-app.route("/game-coordinator", gameCoordinatorRouter);
 
 // ============= Room Routes =============
 import { app as roomRouter } from './room';

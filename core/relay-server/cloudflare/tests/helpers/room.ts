@@ -2,9 +2,9 @@ import { MessageBridge } from "@roster-lock/utils";
 import { Room } from "../../src/version-1/durable-objects/Room";
 import { startRoom as startBridgeRoom, CONVO_STATE_KEY } from "../../src/version-1/durable-objects/bridge";
 import { TIMEOUT_CONTROLLER, TimeoutInput } from "../../src/version-1/durable-objects/TimeoutController";
-import { RoomConfig } from "../../src/version-1/types";
+import { RoomConfig, RoomCoordinator } from "../../src/version-1/types";
 import { FakeDurableObjectState, FakeWebSocket } from "./fakes";
-import { makeFakeEnv, FakeCoordinatorRow } from "./env";
+import { makeFakeEnv, makeFakeCoordinator } from "./env";
 
 export type TestUser = {
   machineId: string;
@@ -29,7 +29,7 @@ export type TestRoom = Awaited<ReturnType<typeof makeTestRoom>>;
 // except here the DO's real bridge/index.ts + response-handlers.ts logic is
 // what's under test, not a fake standing in for it.
 export type TestRoomOptions = {
-  coordinatorOverrides?: Partial<FakeCoordinatorRow>;
+  coordinatorOverrides?: Partial<RoomCoordinator>;
   // Room's real defaults are 5s user / 60s initial-connect / 5min total - way
   // too slow to wait out in a test. Room's constructor takes these as an
   // optional third param real Cloudflare instantiation never supplies, so
@@ -49,7 +49,8 @@ export async function makeTestRoom(userCount = 2, options: TestRoomOptions = {})
     coordinatorOverrides = {}, userTimeoutLength = 50, totalTimeoutLength = 10_000,
     initialConnectTimeoutLength = userTimeoutLength,
   } = options;
-  const { env, coordinator, statements } = await makeFakeEnv(coordinatorOverrides);
+  const { env, statements } = makeFakeEnv();
+  const coordinator = makeFakeCoordinator(coordinatorOverrides);
   const state = new FakeDurableObjectState();
   const room = new Room(state as any, env, {
     user: userTimeoutLength, total: totalTimeoutLength, initialConnect: initialConnectTimeoutLength,
@@ -67,7 +68,7 @@ export async function makeTestRoom(userCount = 2, options: TestRoomOptions = {})
 
   const config: RoomConfig = {
     matchmakerId: "matchmaker-1",
-    coordinatorId: "coordinator-1",
+    coordinator,
     roomId: "room-1",
     rosterConfigHash: "hash-1",
     machines: machineIds.map(u => ({ ...u, displayName: u.machineId })),

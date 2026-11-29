@@ -1,0 +1,42 @@
+{
+  "name": "@roster-lock/direct-ip-coordinator-server",
+  "version": "1.0.0",
+  "description": "Cloudflare Worker that decides how two players' match-agents connect a direct-TCP game: localhost on one computer, a LAN address on one network, whichever player accepts incoming TCP over the internet, otherwise a peer-to-peer WebRTC tunnel it signals. The client half is @roster-lock/direct-ip-coordinator.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/formula1/roster-lock.git",
+    "directory": "plugins/game-launcher/shared/direct-ip-coordinator/server"
+  },
+  "license": "JSON",
+  "author": "Sam Tobia",
+  "type": "commonjs",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "files": [
+    "src",
+    "wrangler.toml"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "build": "tsc --noEmit",
+    "deploy": "wrangler deploy",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@roster-lock/direct-ip-coordinator-types": "workspace:*",
+    "@roster-lock/room-utils": "workspace:*",
+    "@roster-lock/utils": "workspace:*",
+    "hono": "^4.11.3",
+    "zod": "^4.3.5"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260103.0",
+    "@types/node": "^22.14.1",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.5",
+    "wrangler": "^4.110.0"
+  }
+}

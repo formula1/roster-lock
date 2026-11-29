@@ -1,0 +1,27 @@
+{
+  "name": "@roster-lock/direct-ip-coordinator-types",
+  "version": "1.0.0",
+  "description": "The wire protocol between the direct-IP coordinator (@roster-lock/direct-ip-coordinator-server) and its client (@roster-lock/direct-ip-coordinator): message paths, their values, and the signed connection URL. No dependencies.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/formula1/roster-lock.git",
+    "directory": "plugins/game-launcher/shared/direct-ip-coordinator/types"
+  },
+  "license": "JSON",
+  "author": "Sam Tobia",
+  "type": "commonjs",
+  "main": "dist/index.js",
+  "types": "src/index.ts",
+  "files": ["dist", "src"],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "rimraf ./dist && tsc",
+    "prepare": "pnpm run build"
+  },
+  "devDependencies": {
+    "rimraf": "^6.1.3",
+    "typescript": "^7.0.2"
+  }
+}

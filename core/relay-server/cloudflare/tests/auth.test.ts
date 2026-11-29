@@ -27,7 +27,7 @@ describe("auth", () => {
     otherKeyPair = await SIGNATURE.ASYMMETRIC.generateKeyPair();
     roomInfo = {
       matchmakerId: "matchmaker-1",
-      coordinatorId: "coordinator-1",
+      coordinator: false,
       roomId: "room-1",
       rosterConfigHash: "hash-1",
       machines: [

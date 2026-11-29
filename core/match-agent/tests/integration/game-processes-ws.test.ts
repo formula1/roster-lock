@@ -33,7 +33,11 @@ describe("WS /v1/game-launcher/processes", () => {
     return { Authorization: `Bearer ${server.authCode}` };
   }
 
-  type ProcessSummary = { handleId: string, pluginName: string, exited: false | { code: number } };
+  type ProcessSummary = {
+    handleId: string, pluginName: string, exited: false | { code: number },
+    relayRoomId: string, result: { kind: string, value: unknown } | null,
+  };
+  type TrustedResult = { handleId: string, pluginName: string, relayRoomId: string, result: { kind: string, value: unknown } };
 
   // Unlike piece-ensure-ws.test.ts's connectReady, there's no separate
   // "ready" handshake to wait for here - gameProcessesWs never receives a
@@ -46,6 +50,8 @@ describe("WS /v1/game-launcher/processes", () => {
     });
     const bridge = new MessageBridge((message) => ws.send(JSON.stringify(message)));
     const updates: Array<Array<ProcessSummary>> = [];
+    const trustedResults: Array<TrustedResult> = [];
+    bridge.onEvent("trustedResult", (result) => { trustedResults.push(result); });
     const firstUpdate = new Promise<Array<ProcessSummary>>((resolve) => {
       bridge.onEvent("processes", (snapshot) => {
         updates.push(snapshot);
@@ -56,7 +62,7 @@ describe("WS /v1/game-launcher/processes", () => {
 
     await once(ws, "open");
     const initialSnapshot = await firstUpdate;
-    return { ws, bridge, updates, initialSnapshot };
+    return { ws, bridge, updates, trustedResults, initialSnapshot };
   }
 
   async function startHeadlessMatch(server: TestServer, winners: Array<string>, resultDelayMs: number) {
@@ -70,7 +76,7 @@ describe("WS /v1/game-launcher/processes", () => {
       method: "POST",
       headers: { ...auth(server), "Content-Type": "application/json" },
       body: JSON.stringify({
-        connectionConfig: { type: "internal" },
+        connectionConfig: { type: "headless", url: "http://coordinator.test" },
         currentMachine: { machineId: "m1", publicKey: "pk-a", privateKey: "sk" },
         allMachines: [],
         selectionResult: {},
@@ -109,11 +115,34 @@ describe("WS /v1/game-launcher/processes", () => {
       const handleId = await startHeadlessMatch(server, [], 10);
 
       await vi.waitFor(() => {
-        expect(updates).toContainEqual([{ handleId, pluginName: HEADLESS, exited: false }]);
+        expect(updates).toContainEqual([
+          { handleId, pluginName: HEADLESS, exited: false, relayRoomId: "room-1", result: null },
+        ]);
       });
 
       await vi.waitFor(() => {
-        expect(updates.at(-1)).toEqual([{ handleId, pluginName: HEADLESS, exited: { code: 0 } }]);
+        expect(updates.at(-1)).toEqual([
+          { handleId, pluginName: HEADLESS, exited: { code: 0 }, relayRoomId: "room-1", result: null },
+        ]);
+      });
+    } finally {
+      ws.close();
+    }
+  });
+
+  it("sends a trustedResult event and records the result when the plugin reports a winner", async () => {
+    const server = await setup();
+    const { ws, updates, trustedResults } = await connectAndCollect(server);
+    try {
+      const handleId = await startHeadlessMatch(server, ["m1"], 10);
+
+      await vi.waitFor(() => {
+        expect(trustedResults).toEqual([
+          { handleId, pluginName: HEADLESS, relayRoomId: "room-1", result: { kind: "winners", value: { winners: ["m1"] } } },
+        ]);
+      });
+      await vi.waitFor(() => {
+        expect(updates.at(-1)?.[0]).toMatchObject({ handleId, result: { kind: "winners", value: { winners: ["m1"] } } });
       });
     } finally {
       ws.close();

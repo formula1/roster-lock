@@ -107,17 +107,16 @@ export async function relayAndDownload(
 /** Final step: tells the shared match-agent to actually launch Ikemen for this player. */
 export async function launchIkemen(
   matchAgentUrl: string, matchAgentAuthCode: string,
-  identity: PlayerIdentity, party: "host" | "client", port: number, coordinator: { host: string, port: number },
+  identity: PlayerIdentity, party: "host" | "client", coordinator: ConnectionSetup,
   allMachines: Awaited<ReturnType<typeof getMachines>>,
   selectionResult: RosterLockV1SyncDLResult, rosterConfig: RosterLockV1Config, gameConfig: unknown, relayRoomId: string,
 ): Promise<string> {
-  // match-agent resolves direct-tcp's coordinator handshake itself (see
-  // core/plugin-runtime/src/GameLauncher.ts) before ever invoking the ikemen-go
-  // plugin - this is the pre-resolution shape it expects on the wire, not
-  // what the plugin ends up running with.
-  const connectionSetup: ConnectionSetup = { type: "direct-tcp", party, port, coordinator };
+  // Just the coordinator titled-room named: the ikemen-go plugin connects
+  // through it, with this machine's own settings for it (hosting port and
+  // preference - see run.ts) from match-agent. `party` only labels output:
+  // the coordinator decides who hosts.
   const { handleId } = await startGameLauncher(matchAgentUrl, matchAgentAuthCode, IKEMEN_PLUGIN_NAME, {
-    connectionConfig: connectionSetup,
+    connectionConfig: { type: coordinator.type, url: coordinator.url },
     currentMachine: { machineId: identity.machineId, publicKey: identity.keys.publicKey, privateKey: identity.keys.privateKey },
     allMachines,
     selectionResult,

@@ -22,3 +22,15 @@ export async function startViteServer(
   await waitForHttpOk(url, 30_000);
   return url;
 }
+
+// match-agent-client has no default matchmaker URL, so seed the one it
+// remembers (pages/MatchMaking's STORAGE_KEY) before the app first loads -
+// its mount effect then auto-connects the iframe exactly as a returning
+// player's saved URL would.
+export const MATCHMAKER_URL_STORAGE_KEY = "match-agent-client:matchmaker-url";
+export const TITLED_ROOM_CLIENT_URL = `http://localhost:${TITLED_ROOM_CLIENT_PORT}`;
+export async function seedMatchmakerUrl(page: { addInitScript: (fn: (arg: [string, string]) => void, arg: [string, string]) => Promise<unknown> }): Promise<void> {
+  await page.addInitScript(([key, url]) => {
+    if (!window.localStorage.getItem(key)) window.localStorage.setItem(key, url);
+  }, [MATCHMAKER_URL_STORAGE_KEY, TITLED_ROOM_CLIENT_URL]);
+}

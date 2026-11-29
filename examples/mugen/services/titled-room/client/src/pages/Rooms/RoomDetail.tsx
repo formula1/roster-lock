@@ -61,7 +61,6 @@ export function RoomDetailPage() {
           relay: { url: event.payload.relayUrl, roomId: event.payload.roomId },
           rosterConfig: currentRoom.rosterConfig as RosterLockV1Config,
           gameLauncherPlugin: currentRoom.gameLauncherPlugin,
-          isHost: currentRoom.hostUserId === account.profile!.id,
           coordinator: event.payload.coordinator,
         });
         return;

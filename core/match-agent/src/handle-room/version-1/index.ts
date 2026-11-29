@@ -1,4 +1,3 @@
-import { EventEmitter } from "node:events";
 import { HTTPRouter } from "../../utils/http-router";
 import { WebSocketRouter } from "../../utils/websocket-router";
 
@@ -12,6 +11,7 @@ import { createGameLauncherRouter } from "./game-launcher/router";
 import { gameProcessesWs } from "./game-launcher/process";
 import { getInputBindingsRoute, setInputBindingsRoute } from "./input-bindings";
 import { IFolderDB, V1Env, MatchAgentSelfInfo, ProcessHandleEntry, GameCompletionContext } from "./globals";
+import { createProcessEvents } from "./globals/types";
 import { PluginManager } from "@roster-lock/plugin-runtime";
 
 export const createV1Routers = (
@@ -19,7 +19,7 @@ export const createV1Routers = (
 )=>{
   const processHandles = new Map<string, ProcessHandleEntry>();
   const gameCompletionContext = new Map<string, GameCompletionContext>();
-  const processEvents = new EventEmitter();
+  const processEvents = createProcessEvents();
   const env: V1Env = {
     fileDB, pluginRuntime, matchAgent, configFilePath, processHandles, gameCompletionContext, processEvents,
   };

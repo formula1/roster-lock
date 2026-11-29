@@ -1,10 +1,15 @@
 import { GameLauncherPlugin, PlatformTarget } from "@roster-lock/types";
-import { handleFetch, isJSONObject, JSON_Object } from "@roster-lock/utils";
+import { JSON_Object } from "@roster-lock/utils";
 import {
   readBinaryText, parseGoBuildInfo, findInjectedVersions, versionFromLdflags, GoBuildInfo
 } from "./goBuildInfo";
 import { resolveIkemenBinary } from "./binaryLocation";
 import { IkemenGameConfig } from "./startGame/buildArgs";
+import { REPO_API, getJSON, releaseCommit, fetchLatestStableRelease } from "./release";
+
+// Moved to ./release (fetch-only, so it also runs outside Node - e.g. a
+// matchmaker Worker); re-exported for existing importers.
+export { fetchLatestStableRelease };
 
 // Tied to the plugin type rather than redeclared, so the two can't drift.
 export type IkemenVersion = Awaited<ReturnType<GameLauncherPlugin<IkemenGameConfig>["getLocalVersion"]>>;
@@ -30,8 +35,6 @@ export type IkemenVersion = Awaited<ReturnType<GameLauncherPlugin<IkemenGameConf
 // behind is only a notification.
 
 const NIGHTLY = "nightly";
-const REPO_API = "https://api.github.com/repos/ikemen-engine/Ikemen-GO";
-const SHA = /^[0-9a-f]{40}$/;
 
 export async function readLocalVersion(binaryLocation: string, target: PlatformTarget): Promise<IkemenVersion> {
   const resolvedPath = resolveIkemenBinary(binaryLocation, target);
@@ -120,82 +123,5 @@ export async function fetchIkemenRelease(binaryLocation: string): Promise<JSON_O
     : await getJSON(`${REPO_API}/releases/latest`);
 }
 
-// For getBinary.ts, acquiring a *new* install rather than checking an
-// existing one - there's no single local binary to sniff a channel from
-// once more than one version can live side by side (see
-// docs/v2/binary-location.md's side-by-side note), so this always targets
-// the stable channel. Nightly opt-in, if that's ever wanted for a fresh
-// download, would need to be an explicit choice, not something inferred
-// from "whatever's currently installed" - a question that stops being
-// well-defined the moment more than one copy can exist at once.
-export async function fetchLatestStableRelease(): Promise<JSON_Object> {
-  return getJSON(`${REPO_API}/releases/latest`);
-}
 
-// target_commitish is a commit for current releases but a branch name on older
-// ones (v0.99.0's is "master"), so it's used when it's usable and the tag is
-// resolved when it isn't.
-//
-// Worth knowing before trusting this too far: a tag's commit is not guaranteed
-// to be the commit the release *binary* was built from. The official v0.98.2
-// zip records 38c7957 while the v0.98.2 tag points at 69b3936 - that release
-// was built off-tag. So this is the release's identity, and comparing it
-// against a local id is a weaker signal than comparing titles.
-async function releaseCommit(release: JSON_Object, tag: string): Promise<string> {
-  const target = release["target_commitish"];
-  if(typeof target === "string" && SHA.test(target)) return target;
 
-  const ref = await getJSON(`${REPO_API}/git/ref/tags/${encodeURIComponent(tag)}`);
-  const object = ref["object"];
-  if(!isJSONObject(object) || typeof object["sha"] !== "string"){
-    throw new Error(`ikemen-go: couldn't resolve the commit behind Ikemen GO release ${tag}.`);
-  }
-  // Ikemen's tags are lightweight, so this is normally the commit already. An
-  // annotated tag would name a tag object instead, which has to be dereferenced
-  // to avoid returning a sha that no binary could ever report.
-  if(object["type"] !== "tag") return object["sha"];
-
-  const tagObject = await getJSON(`${REPO_API}/git/tags/${object["sha"]}`);
-  const commit = tagObject["object"];
-  if(!isJSONObject(commit) || typeof commit["sha"] !== "string"){
-    throw new Error(`ikemen-go: couldn't dereference the annotated tag for Ikemen GO release ${tag}.`);
-  }
-  return commit["sha"];
-}
-
-// Unauthenticated GitHub allows 60 requests an hour per IP, and nothing stops a
-// settings screen from asking for the supported version on every render. A
-// short cache keeps that from burning the budget without holding a stale answer
-// long enough to matter - a release nobody has published yet isn't urgent.
-const CACHE_MS = 5 * 60 * 1000;
-const cache = new Map<string, { at: number, body: JSON_Object }>();
-
-async function getJSON(url: string): Promise<JSON_Object> {
-  const cached = cache.get(url);
-  if(cached !== undefined && Date.now() - cached.at < CACHE_MS) return cached.body;
-
-  const body = await handleFetch<JSON_Object>(fetch(url, {
-    headers: {
-      "Accept": "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-      // GitHub rejects API requests that don't identify themselves.
-      "User-Agent": "roster-lock-game-launcher-ikemen-go",
-    },
-    signal: AbortSignal.timeout(10_000),
-  })).catch((e) => {
-    const status = (e as { statusCode?: number }).statusCode;
-    if(status === 403 || status === 429){
-      throw new Error(
-        "ikemen-go: GitHub rate-limited the check for the latest Ikemen GO release. Try again later."
-      );
-    }
-    const reason = e instanceof Error ? e.message : String(e);
-    throw new Error(`ikemen-go: couldn't reach GitHub to check the latest Ikemen GO release - ${reason}`);
-  });
-
-  if(!isJSONObject(body)){
-    throw new Error(`ikemen-go: expected a JSON object from ${url}.`);
-  }
-  cache.set(url, { at: Date.now(), body });
-  return body;
-}

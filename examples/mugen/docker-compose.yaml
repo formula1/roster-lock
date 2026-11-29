@@ -91,6 +91,10 @@ services:
     env_file:
       - ./services/env-vars/internal-urls.env
       - ./services/env-vars/titled-room.env
+      # COORDINATOR_API_KEY - the api key titled-room shares with
+      # direct-ip-coordinator; relay-room gets per-room keys derived from it
+      # (see game-launchers.ts relayCoordinatorFor).
+      - ./services/env-vars/coordinator.env
     networks:
       - match-lock-network
     depends_on:
@@ -105,19 +109,16 @@ services:
       retries: 3
 
   # ========================================================================
-  # DIRECT-IP COORDINATOR - Direct-tcp rendezvous game coordinator (generic,
-  # reused here for the ikemen-go game launcher)
+  # DIRECT-IP COORDINATOR - decides how the players' match-agents connect a
+  # direct-tcp game (@roster-lock/direct-ip-coordinator-server, run with
+  # wrangler dev; generic, used here for the ikemen-go game launcher)
   # ========================================================================
   direct-ip-coordinator:
     build:
       context: ../..
-      dockerfile: examples/services/coordinators/direct-ip/Dockerfile
+      dockerfile: examples/mugen/services/direct-ip-coordinator/Dockerfile
     ports:
       - "7446:80"
-      - "9010:9010"
-    environment:
-      - PORT=80
-      - COORDINATOR_TCP_PORT=9010
     env_file:
       - ./services/env-vars/coordinator.env
     networks:

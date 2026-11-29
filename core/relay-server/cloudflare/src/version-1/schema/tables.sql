@@ -66,11 +66,15 @@ CREATE TABLE IF NOT EXISTS room_stats (
   machine_ids TEXT NOT NULL,  -- JSON: ["machine1", "machine2", "machine3"]
   machine_count INTEGER NOT NULL,
 
-  -- Webhooks. NULL means the room's matchmaker explicitly opted out of a
-  -- game coordinator (coordinatorId: false) - not "unset"/unknown. A NULL
-  -- value is exempt from the FOREIGN KEY check below (standard SQL FK
-  -- semantics), so this needs no separate sentinel row in game_coordinators.
-  coordinator_id TEXT,
+  -- The webhook URLs of the game coordinator the room's matchmaker
+  -- delegated to (coordinators aren't registered with the relay - see
+  -- RoomCoordinator). Recorded for stats only; never the webhook secret.
+  -- coordinator_success_url NULL means the matchmaker explicitly opted out
+  -- of a game coordinator (coordinator: false) - not "unset"/unknown.
+  -- coordinator_failure_url is also NULL for a coordinator that has no
+  -- failure webhook.
+  coordinator_success_url TEXT,
+  coordinator_failure_url TEXT,
 
   -- Timestamps
   created_at TEXT NOT NULL,
@@ -86,7 +90,6 @@ CREATE TABLE IF NOT EXISTS room_stats (
   message_count INTEGER,
 
   FOREIGN KEY (matchmaker_id) REFERENCES matchmakers(id)
-  FOREIGN KEY (coordinator_id) REFERENCES game_coordinators(id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_room_stats_matchmaker ON room_stats(matchmaker_id);
@@ -128,28 +131,3 @@ CREATE INDEX IF NOT EXISTS idx_room_stats_completed ON room_stats(finished_at);
 -- FROM room_stats, json_each(machine_ids)
 -- WHERE json_each.value = 'target_machine_id'
 -- GROUP BY machine_id;
-
-CREATE TABLE IF NOT EXISTS game_coordinators (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL UNIQUE,
-  success_webhook_url TEXT NOT NULL,
-  failure_webhook_url TEXT,
-  api_key_encrypted TEXT NOT NULL,
-  api_key_preview TEXT NOT NULL,
-  registered_at TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'active' 
-    CHECK(status IN ('active', 'suspended')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
-CREATE INDEX IF NOT EXISTS idx_game_coordinators_status ON game_coordinators(status);
-CREATE INDEX IF NOT EXISTS idx_game_coordinators_name ON game_coordinators(name);
-
--- Auto-update timestamp trigger
-CREATE TRIGGER IF NOT EXISTS update_game_coordinator_timestamp 
-AFTER UPDATE ON game_coordinators
-BEGIN
-  UPDATE game_coordinators
-  SET updated_at = datetime('now') 
-  WHERE id = NEW.id;
-END;

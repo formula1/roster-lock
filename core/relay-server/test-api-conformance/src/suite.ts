@@ -1,8 +1,9 @@
 import type { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { SIGNATURE_SYMMETRIC } from "@roster-lock/utils";
 import { RelayHarness, RelayHarnessConfig } from "./harness.js";
 import {
   generateMachineDef, registerMatchmaker, createRoom, connectMachineSocket,
-  waitForBridgeEvent, waitForSocketClose,
+  waitForBridgeEvent, waitForSocketClose, startFakeCoordinator,
 } from "./full-protocol-client.js";
 
 // Injected rather than imported directly: every caller already has its own
@@ -18,8 +19,9 @@ export type ConformanceTestApi = {
 };
 
 export const CONFORMANCE_CONFIG: RelayHarnessConfig = {
-  jwtSecret: "conformance-test-jwt-secret-do-not-use-in-prod",
-  gameCoordinatorEncryptionKey: "conformance-test-encryption-key-do-not-use-in-prod",
+  // A production-format SymmetricSignatureKey (64 hex chars), so the suite
+  // runs without the non-production key warning. Test-only, not a real secret.
+  jwtSecret: "c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1",
   initialAdmin: { username: "conformance-admin", password: "conformance-password" },
 };
 
@@ -82,7 +84,7 @@ export function runRelayConformanceSuite(harness: RelayHarness, api: Conformance
           rosterConfig: {},
           rosterConfigHash: "deadbeef",
           machines: [],
-          coordinatorId: false,
+          coordinator: false,
           publicKey: "not-a-registered-key",
           signature: "not-a-real-signature",
         }),
@@ -128,6 +130,68 @@ export function runRelayConformanceSuite(harness: RelayHarness, api: Conformance
       for (const { code, reason } of await Promise.all(closes)) {
         expect(code).toBe(1000);
         expect(reason).toBe("completed");
+      }
+    }, 20_000);
+
+    it("rejects a coordinator whose webhook key isn't a derived HMAC key", async () => {
+      const res = await fetch(`${baseUrl}/api/v1/room`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rosterConfig: {},
+          rosterConfigHash: "deadbeef",
+          machines: [],
+          coordinator: {
+            successWebhookUrl: "http://127.0.0.1:1/success",
+            webhookKey: "not-a-hex-hmac-key",
+            webhookKeyNonce: "0123456789abcdef",
+          },
+          publicKey: "not-a-registered-key",
+          signature: "not-a-real-signature",
+        }),
+      });
+      expect(res.status).toBe(400);
+    });
+
+    it("delivers a signed success webhook to the coordinator the matchmaker delegated to", async () => {
+      const loginRes = await fetch(`${baseUrl}/api/v1/admin/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(CONFORMANCE_CONFIG.initialAdmin),
+      });
+      const { token: adminToken } = await loginRes.json() as { token: string };
+
+      // Only the matchmaker is registered - the coordinator is just named in
+      // its signed create-room request.
+      const matchmakerKeys = await registerMatchmaker(baseUrl, adminToken, "conformance-delegating-matchmaker");
+      const apiKey = SIGNATURE_SYMMETRIC.generateKey();
+      const fakeCoordinator = await startFakeCoordinator(apiKey);
+      try {
+        const machines = [
+          await generateMachineDef("machine-c", "Machine C"),
+          await generateMachineDef("machine-d", "Machine D"),
+        ];
+        const roomId = await createRoom(baseUrl, matchmakerKeys, machines, fakeCoordinator.coordinator);
+
+        const connections = await Promise.all(
+          machines.map((machine) => connectMachineSocket(baseUrl, roomId, machine)),
+        );
+        const closes = connections.map(({ ws }) => waitForSocketClose(ws));
+
+        const webhook = await fakeCoordinator.nextWebhook();
+        expect(webhook.path).toBe("/success");
+        expect(webhook.signatureValid).toBe(true);
+        expect(webhook.rawBody).not.toContain(apiKey);
+        const body = JSON.parse(webhook.rawBody);
+        expect(body.roomId).toBe(roomId);
+        // Only the nonce comes back - never the room's webhook key.
+        expect(body.coordinator).toBeUndefined();
+        expect(typeof body.webhookKeyNonce).toBe("string");
+        expect(body.machines.map((m: { machineId: string }) => m.machineId).sort()).toEqual(["machine-c", "machine-d"]);
+
+        for (const { reason } of await Promise.all(closes)) expect(reason).toBe("completed");
+      } finally {
+        await fakeCoordinator.close();
       }
     }, 20_000);
   });

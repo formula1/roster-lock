@@ -8,20 +8,17 @@ import { join } from "path";
 import { getModelsVersion } from "../globals";
 import { InMemoryAdminsModel } from "./memory/admins";
 import { InMemoryMatchmakersModel } from "./memory/matchmakers";
-import { InMemoryGameCoordinatorsModel } from "./memory/game-coordinators";
 import { InMemoryRoomStatsModel } from "./memory/room-stats";
 import { createPostgresPool } from "./postgres/pool";
 import { runMigrations } from "./postgres/migrate";
 import { PostgresAdminsModel } from "./postgres/admins";
 import { PostgresMatchmakersModel } from "./postgres/matchmakers";
-import { PostgresGameCoordinatorsModel } from "./postgres/game-coordinators";
 import { PostgresRoomStatsModel } from "./postgres/room-stats";
-import { IAdminsModel, IMatchmakersModel, IGameCoordinatorsModel, IRoomStatsModel } from "./types";
+import { IAdminsModel, IMatchmakersModel, IRoomStatsModel } from "./types";
 
 type Models = {
   adminsModel: IAdminsModel;
   matchmakersModel: IMatchmakersModel;
-  gameCoordinatorsModel: IGameCoordinatorsModel;
   roomStatsModel: IRoomStatsModel;
 };
 
@@ -39,7 +36,6 @@ function createModels(): { models: Models; migrate: () => Promise<void> } {
         models: {
           adminsModel: new PostgresAdminsModel(pool),
           matchmakersModel: new PostgresMatchmakersModel(pool),
-          gameCoordinatorsModel: new PostgresGameCoordinatorsModel(pool),
           roomStatsModel: new PostgresRoomStatsModel(pool),
         },
         migrate: () => runMigrations(pool, join(__dirname, "postgres/migrations")),
@@ -50,7 +46,6 @@ function createModels(): { models: Models; migrate: () => Promise<void> } {
         models: {
           adminsModel: new InMemoryAdminsModel(),
           matchmakersModel: new InMemoryMatchmakersModel(),
-          gameCoordinatorsModel: new InMemoryGameCoordinatorsModel(),
           roomStatsModel: new InMemoryRoomStatsModel(),
         },
         migrate: async () => {},
@@ -61,6 +56,5 @@ function createModels(): { models: Models; migrate: () => Promise<void> } {
 const { models, migrate } = createModels();
 export const adminsModel: IAdminsModel = models.adminsModel;
 export const matchmakersModel: IMatchmakersModel = models.matchmakersModel;
-export const gameCoordinatorsModel: IGameCoordinatorsModel = models.gameCoordinatorsModel;
 export const roomStatsModel: IRoomStatsModel = models.roomStatsModel;
 export const migrateModels: () => Promise<void> = migrate;

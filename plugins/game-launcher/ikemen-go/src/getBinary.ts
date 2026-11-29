@@ -24,9 +24,11 @@ import { resolveIkemenBinary } from "./binaryLocation";
 // Ikemen's release assets are one zip per platform, filenames shaped
 // "Ikemen_GO-<tag>-<suffix>.zip" (e.g. "Ikemen_GO-v1.0.0-linux.zip") -
 // matched by suffix rather than the exact name, since the <tag> half
-// varies release to release. No per-arch entries: same reasoning as
-// EXECUTABLE_NAMES in binaryLocation.ts - one build covers both darwin
-// arches, and there's nothing to pick for win32/linux's single arch either.
+// varies release to release. No per-arch entries: each platform has one
+// zip (v1.0.0's macOS one holds only an Apple Silicon build - see
+// binaryLocation.ts), and there's nothing to pick for win32/linux's single
+// arch either. Each zip is a whole install: the executable plus the data/,
+// external/ (Lua front end), font/ and lib/ it runs with - extracted as is.
 const RELEASE_ASSET_SUFFIX: Partial<Record<PlatformTarget["platform"], string>> = {
   win32: "windows",
   linux: "linux",

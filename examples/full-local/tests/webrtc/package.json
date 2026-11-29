@@ -1,0 +1,23 @@
+{
+  "name": "@roster-lock/full-local-webrtc-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone WebRTC connectivity tests - no docker, no game-coordinator, no matchmaking/download. Isolates node-datachannel ICE/DTLS behavior from the rest of the full-local pipeline.",
+  "license": "JSON",
+  "author": "",
+  "type": "commonjs",
+  "scripts": {
+    "single-process": "node single-process.js",
+    "two-process": "node two-process.js",
+    "real-signaling": "node real-signaling.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "node-datachannel": "^0.32.1",
+    "ws": "^8.16.0",
+    "@roster-lock/game-server-example": "workspace:*",
+    "@roster-lock/headless-game-example": "workspace:*",
+    "@roster-lock/ts-client": "workspace:*",
+    "@roster-lock/utils": "workspace:*"
+  }
+}

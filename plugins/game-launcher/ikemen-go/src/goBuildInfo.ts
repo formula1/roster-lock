@@ -14,7 +14,7 @@ import { readFile } from "node:fs/promises";
 // `go version -m` prints. The parts worth having are stored as plain
 // tab-separated text, which means a byte scan gets at them without an
 // ELF/PE/Mach-O parse or a Go toolchain - the same code works on
-// Ikemen_GO_Linux, Ikemen_GO.exe and Ikemen_GO_MacOS.
+// Ikemen_GO_Linux, Ikemen_GO.exe and Ikemen_GO_MacOS / _MacOSARM.
 
 export type GoBuildInfo = {
   // The `-ldflags` build setting, when the toolchain recorded one. Not always
@@ -37,8 +37,13 @@ const VCS_MODIFIED = /^build\tvcs\.modified=(true|false)$/m;
 
 // A `-X main.Version=...` string is written into its own NUL-padded slot in the
 // data section rather than being packed into the one big run-together blob that
-// ordinary Go string constants share, so it can be found by its delimiters.
-const PADDED_VERSION = /\0(v?\d+\.\d+\.\d+(?:[-.+][0-9A-Za-z.\-]*)?)\0/g;
+// ordinary Go string constants share, so it can be found by the padding after
+// it. What comes *before* it varies: v1.0.0-rc.2's slot starts after a NUL,
+// but v1.0.0's (all three platforms) follows a float constant directly
+// (`...\xdb\x0fI?v1.0.0\0\0...`). So the left edge only has to not continue a
+// word or a path - which keeps out version-shaped module paths like
+// "github.com/go-gl/mathgl\tv1.0.0" and ".../v1.0.0/mgl32/...".
+const PADDED_VERSION = /(?<![0-9A-Za-z._\-/@\t "'=:])(v?\d+\.\d+\.\d+(?:[-.+][0-9A-Za-z.\-]*)?)\0/g;
 // `-X main.BuildTime=...` lands in the neighbouring slot and is version-shaped
 // under the pattern above - build/build.sh defaults it to `date +%Y.%m.%d`, and
 // CI passes an ISO date. Filtered out rather than mistaken for the version.

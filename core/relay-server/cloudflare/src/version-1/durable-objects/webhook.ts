@@ -1,62 +1,46 @@
-import { ENCRYPTION, SIGNATURE, canonicalJSONStringify } from "@roster-lock/utils";
-import { RoomConfig } from "../types";
+import { SIGNATURE, canonicalJSONStringify } from "@roster-lock/utils";
+import { RoomConfig, RoomCoordinator, RoomWebhookPayload, RoomFailureWebhookPayload } from "../types";
 import { RoomType } from "./types";
 
-type SymmetricEncryptionKey = Parameters<typeof ENCRYPTION.SYMMETRIC.decryptValue>[0];
 type SymmetricSignatureKey = Parameters<typeof SIGNATURE.SYMMETRIC.createSignature>[0];
 
-
-export async function successWebhook(env: RoomType['env'], config: RoomConfig){
+// The coordinator comes straight from the room's config - the matchmaker
+// that created the room named it (see RoomCoordinator), so there's nothing to
+// look up. `env` stays in the signature to match the call sites' shape.
+export async function successWebhook(_env: RoomType['env'], config: RoomConfig){
   // `false` is a deliberate "this room has no game coordinator" choice
-  // (see RoomConfig.coordinatorId) - nothing to notify, not an error.
-  if(config.coordinatorId === false) return;
-
-  const coordinator = await env.DB.prepare(
-    `SELECT success_webhook_url, api_key_encrypted FROM game_coordinators WHERE id = ?`
-  ).bind(
-    config.coordinatorId
-  ).first<{ success_webhook_url: string, api_key_encrypted: string }>();
-  if(!coordinator) throw new Error("Room not found");
-  await runWebhook(
-    env,
-    coordinator.api_key_encrypted,
-    coordinator.success_webhook_url,
-    { ...config, timestamp: Date.now() }
-  );
+  // (see RoomConfig.coordinator) - nothing to notify, not an error.
+  if(config.coordinator === false) return;
+  const body: RoomWebhookPayload = { ...webhookConfig(config, config.coordinator), timestamp: Date.now() };
+  await runWebhook(config.coordinator.webhookKey, config.coordinator.successWebhookUrl, body);
 }
 
-export async function failWebhook(env: RoomType['env'], config: RoomConfig, reason: string, failedMachine: string){
-  if(config.coordinatorId === false) return;
-
-  const coordinator = await env.DB.prepare(
-    `SELECT failure_webhook_url, api_key_encrypted FROM game_coordinators WHERE id = ?`
-  ).bind(
-    config.coordinatorId
-  ).first<{ failure_webhook_url?: string, api_key_encrypted: string }>();
-  if(!coordinator) throw new Error("Room not found");
-  if(!coordinator.failure_webhook_url) return;
-  await runWebhook(env, coordinator.api_key_encrypted, coordinator.failure_webhook_url, {
-    ...config,
+export async function failWebhook(_env: RoomType['env'], config: RoomConfig, reason: string, failedMachine: string){
+  if(config.coordinator === false) return;
+  if(!config.coordinator.failureWebhookUrl) return;
+  const body: RoomFailureWebhookPayload = {
+    ...webhookConfig(config, config.coordinator),
     failedReason: reason,
     failedMachine,
-    timestamp: Date.now()
-  });
+    timestamp: Date.now(),
+  };
+  await runWebhook(config.coordinator.webhookKey, config.coordinator.failureWebhookUrl, body);
 }
 
+// Everything but the coordinator itself - its webhookKey must never be
+// sent anywhere - plus the nonce the coordinator re-derives that key with.
+function webhookConfig(
+  { coordinator: _coordinator, ...rest }: RoomConfig, coordinator: RoomCoordinator,
+): Omit<RoomWebhookPayload, "timestamp">{
+  return { ...rest, webhookKeyNonce: coordinator.webhookKeyNonce };
+}
 
-async function runWebhook(env: RoomType['env'], apiKeyEncrypted: string, url: string, body: any){
-
-  const apiKey = await ENCRYPTION.SYMMETRIC.decryptValue(
-    env.GAME_COORDINATOR_ENCRYPTION_KEY as SymmetricEncryptionKey,
-    apiKeyEncrypted
-  ) as string;
-
-
+async function runWebhook(webhookKey: RoomCoordinator["webhookKey"], url: string, body: any){
   const webhookController = new AbortController();
   const timeoutController = new AbortController();
   try {
     await Promise.race([
-      runFetch(apiKey, url, body, webhookController.signal),
+      runFetch(webhookKey, url, body, webhookController.signal),
       delay(5_000, timeoutController.signal).then(()=>{
         throw new Error("Webhook timeout");
       }),

@@ -17,9 +17,10 @@ import { sendPing } from './bridge/ping-pong';
 
 
 import { z, ZodType } from 'zod';
+import { roomCoordinatorCaster } from '../router/coordinator';
 const newRoomCaster: ZodType<RoomConfig> = z.object({
   matchmakerId: z.string(),
-  coordinatorId: z.union([z.string(), z.literal(false)]),
+  coordinator: z.union([roomCoordinatorCaster, z.literal(false)]),
   roomId: z.string(),
   rosterConfigHash: z.string(),
   machines: z.array(z.object({

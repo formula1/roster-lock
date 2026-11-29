@@ -531,9 +531,6 @@ importers:
       '@npmcli/arborist':
         specifier: ^10.0.1
         version: 10.0.1
-      '@roster-lock/direct-ip-coordinator':
-        specifier: workspace:*
-        version: link:../../plugins/game-launcher/shared/direct-ip-coordinator
       '@roster-lock/shared':
         specifier: workspace:*
         version: link:../shared
@@ -703,6 +700,12 @@ importers:
 
   core/relay-server/test-api-conformance:
     dependencies:
+      '@roster-lock/room-utils':
+        specifier: workspace:*
+        version: link:../../room-utils
+      '@roster-lock/types':
+        specifier: workspace:*
+        version: link:../../types
       '@roster-lock/utils':
         specifier: workspace:*
         version: link:../../utils
@@ -716,6 +719,22 @@ importers:
       vitest:
         specifier: ^4.1.5
         version: 4.1.9(@types/node@22.20.0)(vite@6.4.3(@types/node@22.20.0)(terser@5.49.0)(tsx@4.22.4))
+
+  core/room-utils:
+    dependencies:
+      '@roster-lock/utils':
+        specifier: workspace:*
+        version: link:../utils
+    devDependencies:
+      rimraf:
+        specifier: ^6.1.3
+        version: 6.1.3
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^4.1.5
+        version: 4.1.9(@types/node@26.2.0)(vite@6.4.3(@types/node@26.2.0)(terser@5.49.0)(tsx@4.22.4))
 
   core/shared:
     dependencies:
@@ -976,6 +995,9 @@ importers:
 
   examples/full-local/services/game-server:
     dependencies:
+      '@roster-lock/room-utils':
+        specifier: workspace:*
+        version: link:../../../../core/room-utils
       '@roster-lock/types':
         specifier: workspace:*
         version: link:../../../../core/types
@@ -1016,6 +1038,9 @@ importers:
 
   examples/full-local/services/matchmaking:
     dependencies:
+      '@roster-lock/room-utils':
+        specifier: workspace:*
+        version: link:../../../../core/room-utils
       '@roster-lock/utils':
         specifier: workspace:*
         version: link:../../../../core/utils
@@ -1118,6 +1143,9 @@ importers:
       '@roster-lock/game-launcher-ikemen-go':
         specifier: workspace:*
         version: link:../../../../plugins/game-launcher/ikemen-go
+      '@roster-lock/room-utils':
+        specifier: workspace:*
+        version: link:../../../../core/room-utils
       '@roster-lock/types':
         specifier: workspace:*
         version: link:../../../../core/types
@@ -1189,37 +1217,6 @@ importers:
       vite:
         specifier: ^5.0.11
         version: 5.4.21(@types/node@26.2.0)(terser@5.49.0)
-
-  examples/multi-game-room/services/room-match-maker:
-    dependencies:
-      '@roster-lock/types':
-        specifier: workspace:*
-        version: link:../../../../core/types
-      '@roster-lock/utils':
-        specifier: workspace:*
-        version: link:../../../../core/utils
-      cors:
-        specifier: ^2.8.5
-        version: 2.8.6
-      express:
-        specifier: ^4.18.2
-        version: 4.22.2
-      zod:
-        specifier: ^4.3.5
-        version: 4.4.3
-    devDependencies:
-      '@types/cors':
-        specifier: ^2.8.17
-        version: 2.8.19
-      '@types/express':
-        specifier: ^4.17.21
-        version: 4.17.25
-      '@types/node':
-        specifier: ^20.11.0
-        version: 20.19.43
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
 
   examples/services/auth-naive:
     dependencies:
@@ -1294,40 +1291,6 @@ importers:
       wrangler:
         specifier: ^4.110.0
         version: 4.110.0(@cloudflare/workers-types@4.20260629.1)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
-
-  examples/services/coordinators/direct-ip:
-    dependencies:
-      '@roster-lock/direct-ip-coordinator':
-        specifier: workspace:*
-        version: link:../../../../plugins/game-launcher/shared/direct-ip-coordinator
-      '@roster-lock/types':
-        specifier: workspace:*
-        version: link:../../../../core/types
-      '@roster-lock/utils':
-        specifier: workspace:*
-        version: link:../../../../core/utils
-      cors:
-        specifier: ^2.8.5
-        version: 2.8.6
-      express:
-        specifier: ^4.18.2
-        version: 4.22.2
-      zod:
-        specifier: ^4.3.5
-        version: 4.4.3
-    devDependencies:
-      '@types/cors':
-        specifier: ^2.8.17
-        version: 2.8.19
-      '@types/express':
-        specifier: ^4.17.21
-        version: 4.17.25
-      '@types/node':
-        specifier: ^20.11.0
-        version: 20.19.43
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
 
   examples/services/download-provider/folder-tar:
     dependencies:
@@ -1648,6 +1611,9 @@ importers:
       '@cfworker/json-schema':
         specifier: ^4.1.1
         version: 4.1.1
+      '@roster-lock/direct-ip-coordinator':
+        specifier: workspace:*
+        version: link:../shared/direct-ip-coordinator/client
       '@roster-lock/dl-archive-zip':
         specifier: workspace:*
         version: link:../../download/archive/zip
@@ -1674,11 +1640,27 @@ importers:
         specifier: ^4.1.5
         version: 4.1.9(@types/node@25.9.4)(vite@6.4.3(@types/node@25.9.4)(terser@5.49.0)(tsx@4.22.4))
 
-  plugins/game-launcher/shared/direct-ip-coordinator:
+  plugins/game-launcher/shared/direct-ip-coordinator/client:
+    dependencies:
+      '@roster-lock/direct-ip-coordinator-types':
+        specifier: workspace:*
+        version: link:../types
+      '@roster-lock/types':
+        specifier: workspace:*
+        version: link:../../../../../core/types
+      '@roster-lock/utils':
+        specifier: workspace:*
+        version: link:../../../../../core/utils
+      werift:
+        specifier: 0.26.0
+        version: 0.26.0
     devDependencies:
       '@types/node':
         specifier: ^25.9.1
         version: 25.9.4
+      '@types/ws':
+        specifier: ^8.18.1
+        version: 8.18.1
       rimraf:
         specifier: ^6.1.3
         version: 6.1.3
@@ -1688,6 +1670,89 @@ importers:
       vitest:
         specifier: ^4.1.5
         version: 4.1.9(@types/node@25.9.4)(vite@6.4.3(@types/node@25.9.4)(terser@5.49.0)(tsx@4.22.4))
+      ws:
+        specifier: ^8.19.0
+        version: 8.21.3(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+
+  plugins/game-launcher/shared/direct-ip-coordinator/server:
+    dependencies:
+      '@roster-lock/direct-ip-coordinator-types':
+        specifier: workspace:*
+        version: link:../types
+      '@roster-lock/room-utils':
+        specifier: workspace:*
+        version: link:../../../../../core/room-utils
+      '@roster-lock/utils':
+        specifier: workspace:*
+        version: link:../../../../../core/utils
+      hono:
+        specifier: ^4.11.3
+        version: 4.12.27
+      zod:
+        specifier: ^4.3.5
+        version: 4.4.3
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: ^4.20260103.0
+        version: 4.20260629.1
+      '@types/node':
+        specifier: ^22.14.1
+        version: 22.20.0
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^4.1.5
+        version: 4.1.9(@types/node@22.20.0)(vite@6.4.3(@types/node@22.20.0)(terser@5.49.0)(tsx@4.22.4))
+      wrangler:
+        specifier: ^4.110.0
+        version: 4.110.0(@cloudflare/workers-types@4.20260629.1)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+
+  plugins/game-launcher/shared/direct-ip-coordinator/tests:
+    dependencies:
+      '@roster-lock/room-utils':
+        specifier: workspace:*
+        version: link:../../../../../core/room-utils
+    devDependencies:
+      '@roster-lock/direct-ip-coordinator':
+        specifier: workspace:*
+        version: link:../client
+      '@roster-lock/direct-ip-coordinator-server':
+        specifier: workspace:*
+        version: link:../server
+      '@roster-lock/direct-ip-coordinator-types':
+        specifier: workspace:*
+        version: link:../types
+      '@roster-lock/utils':
+        specifier: workspace:*
+        version: link:../../../../../core/utils
+      '@types/node':
+        specifier: ^25.9.1
+        version: 25.9.4
+      '@types/ws':
+        specifier: ^8.18.1
+        version: 8.18.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^4.1.5
+        version: 4.1.9(@types/node@25.9.4)(vite@6.4.3(@types/node@25.9.4)(terser@5.49.0)(tsx@4.22.4))
+      wrangler:
+        specifier: ^4.110.0
+        version: 4.110.0(@cloudflare/workers-types@4.20260629.1)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+      ws:
+        specifier: ^8.19.0
+        version: 8.21.3(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+
+  plugins/game-launcher/shared/direct-ip-coordinator/types:
+    devDependencies:
+      rimraf:
+        specifier: ^6.1.3
+        version: 6.1.3
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
 
   plugins/piece-selection-sort/highest-winrate-locally:
     devDependencies:
@@ -3563,6 +3628,9 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
+  '@leichtgewicht/ip-codec@2.0.5':
+    resolution: {integrity: sha512-Vo+PSpZG2/fmgmiNzYK9qWRh8h/CHrwD0mo1h1DzL4yzHNSfWYujGTYsWGreD000gcgmZ7K4Ys6Tx9TxtsKdDw==}
+
   '@lezer/common@1.5.2':
     resolution: {integrity: sha512-sxQE460fPZyU3sdc8lafxiPwJHBzZRy/udNFynGQky1SePYBdhkBl1kOagA9uT3pxR8K09bOrmTUqA9wb/PjSQ==}
 
@@ -4102,6 +4170,12 @@ packages:
 
   '@types/deep-eql@4.0.2':
     resolution: {integrity: sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw==}
+
+  '@types/dom-mediacapture-transform@0.1.12':
+    resolution: {integrity: sha512-d7/QsLRwF864A5mgIM/YrfiglHoYn7zgCcAoJgW404r+2DwnNr7EBbLnCWpmOMgH8y0te73L1AV6H1bmauaWFw==}
+
+  '@types/dom-webcodecs@0.1.13':
+    resolution: {integrity: sha512-O5hkiFIcjjszPIYyUSyvScyvrBoV3NOEEZx/pMlsu44TKzWNkLVBBxnxJz42in5n3QIolYOcBYFCPZZ0h8SkwQ==}
 
   '@types/emscripten@1.39.10':
     resolution: {integrity: sha512-TB/6hBkYQJxsZHSqyeuO1Jt0AB/bW6G7rHt9g7lML7SOF6lbgcHvw/Lr+69iqN0qxgXLhWKScAon73JNnptuDw==}
@@ -5295,6 +5369,10 @@ packages:
     resolution: {integrity: sha512-DPi0FmjiSU5EvQV0++GFDOJ9ASQUVFh5kD+OzOnYdi7n3Wpm9hWWGfB/O2blfHcMVTL5WkQXSnRiK9makhrcnw==}
     engines: {node: '>=0.3.1'}
 
+  dns-packet@5.6.1:
+    resolution: {integrity: sha512-l4gcSouhcgIKRvyy99RNVOgxXiicE+2jZoNmaNmZ6JXiGajBOJAesk1OBlJuM5k2c+eudGdLxDqXuPCKIj6kpw==}
+    engines: {node: '>=6'}
+
   dunder-proto@1.0.1:
     resolution: {integrity: sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==}
     engines: {node: '>= 0.4'}
@@ -6439,6 +6517,9 @@ packages:
     resolution: {integrity: sha512-dq+qelQ9akHpcOl/gUVRTxVIOkAJ1wR3QAvb4RsVjS8oVoFjDGTc679wJYmUmknUF5HwMLOgb5O+a3KxfWapPQ==}
     engines: {node: '>= 0.6'}
 
+  mediabunny@1.66.2:
+    resolution: {integrity: sha512-NTzRrBhAyRVi8qpJ9AH6XPyxiDVkfugxYY+gu3Z5zi+Nw2R/7nTAnXJEt2Ucy8wTIve1/UYGnCFf50x2LpvMDQ==}
+
   memory-chunk-store@1.3.5:
     resolution: {integrity: sha512-E1Xc1U4ifk/FkC2ZsWhCaW1xg9HbE/OBmQTLe2Tr9c27YPSLbW7kw1cnb3kQWD1rDtErFJHa7mB9EVrs7aTx9g==}
 
@@ -6660,6 +6741,10 @@ packages:
     resolution: {integrity: sha512-x23pDe5+svdLz/k5JPGCVdfn7Q5mZVMBETiC+ORfO+sor9Sgs0smJzAjfTbM5tckeCqnaUuMYoz+k3RXMmJClQ==}
     engines: {node: '>=12.0.0', npm: '>=6.0.0'}
     deprecated: This module has been superseded by the multiformats module
+
+  multicast-dns@7.2.5:
+    resolution: {integrity: sha512-2eznPJP8z2BFLX50tf0LuODrpINqP1RVIm/CObbTcBRITQgmC/TjcREF1NeTBzIcR5XO/ukWo+YHOjBbFwIupg==}
+    hasBin: true
 
   multicodec@3.2.1:
     resolution: {integrity: sha512-+expTPftro8VAW8kfvcuNNNBgb9gPeNYV9dn+z1kJRWF2vih+/S79f2RVeIwmrJBUJ6NT9IUPWnZDQvegEh5pw==}
@@ -8233,6 +8318,10 @@ packages:
   webtorrent@2.8.5:
     resolution: {integrity: sha512-oIjpuBrypApJ+RCZ8RRaHEncVSkt2cd25/I4Trb2sk9nlaEF92Dg1u8BCwqA4eJR7wIZQM95GyO7Wo4QTbrUUA==}
     engines: {node: '>=16'}
+
+  werift@0.26.0:
+    resolution: {integrity: sha512-pH8l4jmp+oNnyGG9FrqkBf8r+Tz+1oDE6rshqtMlpfUzf90rJCn/XS81yalXl58T3tnsXnNQnhwkW/nE0wbFRA==}
+    engines: {node: '>=22'}
 
   whatwg-url@5.0.0:
     resolution: {integrity: sha512-saE57nupxk6v3HY35+jzBwYa0rKSy0XR8JSxZPwgLr7ys0IBzhGviA1/TUGJLmSVqs8pb9AnvICXEuOHLprYTw==}
@@ -10134,6 +10223,8 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
+  '@leichtgewicht/ip-codec@2.0.5': {}
+
   '@lezer/common@1.5.2': {}
 
   '@lezer/highlight@1.2.3':
@@ -10757,6 +10848,12 @@ snapshots:
       '@types/ms': 2.1.0
 
   '@types/deep-eql@4.0.2': {}
+
+  '@types/dom-mediacapture-transform@0.1.12':
+    dependencies:
+      '@types/dom-webcodecs': 0.1.13
+
+  '@types/dom-webcodecs@0.1.13': {}
 
   '@types/emscripten@1.39.10': {}
 
@@ -12207,6 +12304,10 @@ snapshots:
   diff3@0.0.3: {}
 
   diff@8.0.4: {}
+
+  dns-packet@5.6.1:
+    dependencies:
+      '@leichtgewicht/ip-codec': 2.0.5
 
   dunder-proto@1.0.1:
     dependencies:
@@ -13689,6 +13790,11 @@ snapshots:
 
   media-typer@0.3.0: {}
 
+  mediabunny@1.66.2:
+    dependencies:
+      '@types/dom-mediacapture-transform': 0.1.12
+      '@types/dom-webcodecs': 0.1.13
+
   memory-chunk-store@1.3.5:
     dependencies:
       queue-microtask: 1.2.3
@@ -13999,6 +14105,11 @@ snapshots:
   multibase@4.0.6:
     dependencies:
       '@multiformats/base-x': 4.0.1
+
+  multicast-dns@7.2.5:
+    dependencies:
+      dns-packet: 5.6.1
+      thunky: 1.1.0
 
   multicodec@3.2.1:
     dependencies:
@@ -15968,6 +16079,12 @@ snapshots:
       - bare-url
       - react-native-b4a
       - supports-color
+
+  werift@0.26.0:
+    dependencies:
+      buffer: 6.0.3
+      mediabunny: 1.66.2
+      multicast-dns: 7.2.5
 
   whatwg-url@5.0.0:
     dependencies:

@@ -2,7 +2,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   makeTestRoom, startTestRoom, wireHonestResponder, waitForBridgeEvent, sendRaw, StepName,
 } from "./helpers/room";
-import { stubWebhookFetch } from "./helpers/env";
+import { stubWebhookFetch, TEST_WEBHOOK_KEY, TEST_WEBHOOK_KEY_NONCE } from "./helpers/env";
+import { SIGNATURE } from "@roster-lock/utils";
+
+type SymmetricKey = Parameters<typeof SIGNATURE.SYMMETRIC.verifySignature>[0];
 
 // These drive the real relay-server Durable Object protocol logic (Room.ts +
 // durable-objects/bridge/*) against fake storage/websockets/env (see
@@ -50,6 +53,16 @@ describe("full protocol success", () => {
 
     expect(fetchCalls).toHaveLength(1);
     expect(fetchCalls[0].url).toBe("http://webhook.invalid/success");
+    // Signed with the room key the matchmaker handed over in the room's
+    // config - that key (the whole coordinator) never goes out, only the
+    // nonce the coordinator re-derives it with.
+    expect(await SIGNATURE.SYMMETRIC.verifySignature(
+      TEST_WEBHOOK_KEY as SymmetricKey, fetchCalls[0].rawBody!, fetchCalls[0].signature!,
+    )).toBe(true);
+    expect(fetchCalls[0].body.coordinator).toBeUndefined();
+    expect(fetchCalls[0].body.webhookKeyNonce).toBe(TEST_WEBHOOK_KEY_NONCE);
+    expect(fetchCalls[0].rawBody).not.toContain(TEST_WEBHOOK_KEY);
+    expect(fetchCalls[0].body.roomId).toBe("room-1");
   });
 });
 
@@ -81,7 +94,7 @@ describe("one client fails at each step", () => {
     expect(userA.socket.closed?.reason).toBe(failure);
     expect(userB.socket.closed?.reason).toBe(failure);
     // failWebhook is a no-op here since the fake coordinator has no
-    // failure_webhook_url - only the DB stats update should have run.
+    // failureWebhookUrl - only the DB stats update should have run.
     expect(fetchCalls).toHaveLength(0);
   });
 });

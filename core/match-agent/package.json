@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/match-agent",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "To be used in game to ensure all peices are ready",
   "keywords": [
     "roster-lock",
@@ -37,11 +37,11 @@
     "@roster-lock/dl-archive-tar": "workspace:*",
     "@roster-lock/dl-compression-gzip": "workspace:*",
     "@roster-lock/dl-protocol-http": "workspace:*",
-    "@roster-lock/piece-selection-sort-most-used-locally": "workspace:*",
-    "@roster-lock/piece-selection-sort-highest-winrate-locally": "workspace:*",
-    "@roster-lock/game-launcher-ikemen-go": "workspace:*",
     "@roster-lock/game-launcher-headless": "workspace:*",
+    "@roster-lock/game-launcher-ikemen-go": "workspace:*",
     "@roster-lock/match-agent-client": "workspace:*",
+    "@roster-lock/piece-selection-sort-highest-winrate-locally": "workspace:*",
+    "@roster-lock/piece-selection-sort-most-used-locally": "workspace:*",
     "@roster-lock/relay-conformance": "workspace:*",
     "@roster-lock/relay-server-hosted": "workspace:*",
     "@types/async": "^3.2.25",

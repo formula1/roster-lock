@@ -66,7 +66,8 @@ export async function waitForHttpOk(url: string, timeoutMs: number): Promise<voi
 export class ProcessGroup {
   private children: ChildProcess[] = [];
   private tempDirs: string[] = [];
-  private cleanedUp = false;
+  private cleanupPromise: Promise<void> | null = null;
+  private beforeKill: Array<()=>Promise<unknown>> = [];
 
   spawnBackground(prefix: string, command: string, args: string[], options: SpawnOptions = {}): ChildProcess {
     const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], ...options });
@@ -80,6 +81,15 @@ export class ProcessGroup {
     const dir = fs.mkdtempSync(prefix);
     this.tempDirs.push(dir);
     return dir;
+  }
+
+  /**
+   * Runs at the start of cleanup, while the tracked children are still alive -
+   * for asking one of them to release something it doesn't own the lifetime
+   * of (e.g. a match-agent's detached game processes).
+   */
+  addBeforeKill(fn: ()=>Promise<unknown>){
+    this.beforeKill.push(fn);
   }
 
   registerCleanupOnSignals(onCleanup?: ()=>Promise<unknown>){
@@ -100,11 +110,23 @@ export class ProcessGroup {
     });
   }
 
-  /** onCleanup runs after children are killed but before temp dirs are removed. */
-  async cleanup(onCleanup?: ()=>Promise<unknown>){
-    if(this.cleanedUp) return;
-    this.cleanedUp = true;
+  /**
+   * onCleanup runs after children are killed but before temp dirs are removed.
+   * Later calls share the first one's promise rather than returning early: a
+   * SIGINT handler and runIntegration's catch (then the unhandledRejection its
+   * rethrow becomes) all call this, and whichever reaches process.exit first
+   * must not cut the others' `docker compose down` short.
+   */
+  cleanup(onCleanup?: ()=>Promise<unknown>): Promise<void> {
+    this.cleanupPromise ??= this.runCleanup(onCleanup);
+    return this.cleanupPromise;
+  }
+
+  private async runCleanup(onCleanup?: ()=>Promise<unknown>){
     console.log("\nCleaning up...");
+    await Promise.all(this.beforeKill.map((fn)=>fn().catch((e)=>{
+      console.error("Cleanup step failed:", e);
+    })));
     for(const child of this.children){
       if(child.exitCode === null && !child.killed) child.kill("SIGTERM");
     }

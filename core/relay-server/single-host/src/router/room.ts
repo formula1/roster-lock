@@ -1,10 +1,10 @@
 import { ServerResponse } from "http";
 import { z, ZodType } from "zod";
-import { RoomConfig, RoomMachine } from "@roster-lock/types";
+import { RoomConfig, RoomMachine, RoomCoordinator } from "@roster-lock/types";
 import { SIGNATURE_ASYMMETRIC, createShaFromJSON } from "@roster-lock/utils";
 import { jsonBody, HTTPError, HTTPRequestHandler } from "../utils/http-router";
 import { WebSocketHandlerCallback } from "../utils/websocket-router";
-import { matchmakersModel, gameCoordinatorsModel, roomStatsModel } from "../models";
+import { matchmakersModel, roomStatsModel } from "../models";
 import { messageQueue } from "../message-queue";
 import { getServerId } from "../globals";
 import { RoomManager_MessageQueue } from "../room";
@@ -15,6 +15,14 @@ import { validateAuthFromSearch } from "../room/auth";
 // so there's one code path instead of two. RoomManager_SingleProcess is
 // kept around for reference, not wired up.
 const roomManager = new RoomManager_MessageQueue(roomStatsModel, messageQueue, getServerId());
+
+const roomCoordinatorCaster: ZodType<RoomCoordinator> = z.object({
+  successWebhookUrl: z.url(),
+  failureWebhookUrl: z.url().optional(),
+  // HMAC-SHA256 output, hex - see ROOM_WEBHOOK_KEY.
+  webhookKey: z.string().regex(/^[0-9a-f]{64}$/),
+  webhookKeyNonce: z.string().min(16).max(128),
+}).strict();
 
 type PublicKey = Parameters<typeof SIGNATURE_ASYMMETRIC.verifySignature>[0];
 
@@ -27,10 +35,12 @@ type CreateRoomBody = {
   rosterConfig: any;
   rosterConfigHash: string;
   machines: Array<RoomMachine>;
-  // `false` is an explicit "this room has no game coordinator" choice, kept
-  // required rather than optional so a matchmaker can't omit it by accident
-  // and have that silently treated as an opt-out.
-  coordinatorId: string | false;
+  // Game coordinators aren't registered with the relay - the (registered)
+  // matchmaker vouches for the one it delegates to by naming it here, under
+  // its signature. `false` is an explicit "this room has no game
+  // coordinator" choice, kept required rather than optional so a matchmaker
+  // can't omit it by accident and have that silently treated as an opt-out.
+  coordinator: RoomCoordinator | false;
   publicKey: string;
   signature: string;
 };
@@ -43,7 +53,7 @@ const createRoomCaster: ZodType<CreateRoomBody> = z.object({
     displayName: z.string(),
     playerCount: z.number().int().min(1),
   }).strict()),
-  coordinatorId: z.union([z.string(), z.literal(false)]),
+  coordinator: z.union([roomCoordinatorCaster, z.literal(false)]),
   publicKey: z.string(),
   signature: z.string(),
 }).strict();
@@ -60,16 +70,6 @@ export const createRoom: HTTPRequestHandler = async ({ req, res }, params, next)
       return sendJSON(res, 401, { error: "Invalid matchmaker" });
     }
 
-    // `false` is a deliberate "no coordinator" choice - skip the lookup
-    // entirely rather than querying for a row that was never meant to exist.
-    let coordinator = null;
-    if (body.coordinatorId !== false) {
-      coordinator = await gameCoordinatorsModel.getById(body.coordinatorId);
-      if (!coordinator || coordinator.status !== "active") {
-        return sendJSON(res, 401, { error: "Invalid game coordinator" });
-      }
-    }
-
     const isValid = await SIGNATURE_ASYMMETRIC.verifySignature(
       matchmaker.publicKey as PublicKey,
       body.signature,
@@ -78,7 +78,7 @@ export const createRoom: HTTPRequestHandler = async ({ req, res }, params, next)
         publicKey: body.publicKey,
         rosterConfigHash: body.rosterConfigHash,
         machines: body.machines,
-        coordinatorId: body.coordinatorId,
+        coordinator: body.coordinator,
       }
     );
     if (!isValid) return sendJSON(res, 401, { error: "Invalid signature" });
@@ -91,7 +91,7 @@ export const createRoom: HTTPRequestHandler = async ({ req, res }, params, next)
 
     const config: RoomConfig = {
       matchmakerId: matchmaker.id,
-      coordinatorId: coordinator ? coordinator.id : false,
+      coordinator: body.coordinator,
       roomId,
       rosterConfigHash: fullHash,
       machines: body.machines,
@@ -110,7 +110,9 @@ export const createRoom: HTTPRequestHandler = async ({ req, res }, params, next)
       rosterHash,
       machineIds: body.machines.map(machine => machine.machineId).sort(),
       machineCount: body.machines.length,
-      coordinatorId: coordinator ? coordinator.id : null,
+      // Stats only - never the webhook secret.
+      coordinatorSuccessUrl: body.coordinator ? body.coordinator.successWebhookUrl : null,
+      coordinatorFailureUrl: body.coordinator ? body.coordinator.failureWebhookUrl ?? null : null,
     });
 
     return sendJSON(res, 200, { roomId });

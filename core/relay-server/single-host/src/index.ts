@@ -5,9 +5,13 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { HTTPRouter, HTTPError } from "./utils/http-router";
 import { WebSocketRouter } from "./utils/websocket-router";
 import { createV1Routers } from "./router";
-import { getPort, getClientDistDir } from "./globals";
+import { getPort, getClientDistDir, getJWTSecret } from "./globals";
 import { serveClientAsset } from "./static-client";
 import { migrateModels } from "./models";
+
+// Check keys now rather than on the first admin request: a bad JWT_SECRET
+// fails startup in production and warns once otherwise.
+getJWTSecret();
 
 const debug = !!process.env.DEBUG;
 const clientDistDir = getClientDistDir();

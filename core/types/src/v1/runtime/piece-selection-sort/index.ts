@@ -2,6 +2,7 @@
 import { RosterLockV1Config } from "../../lock";
 import { PieceType, PlayerId, LogicId } from "../../shared";
 import { UserSelection } from "../../request";
+import { GameEndedResult } from "../game-launcher";
 
 export type SortPiecesArg = {
   lockConfig: RosterLockV1Config,
@@ -19,6 +20,11 @@ export type HandleFullSelectionArg = {
 };
 
 export type HandleGameCompleteArg = HandleFullSelectionArg & {
+  // The game's result as reported - check `kind` before reading `value`.
+  result: GameEndedResult,
+  // readWinners(result), or empty when the result's kind has no winners this
+  // understands - kept so a plugin that only counts wins doesn't have to
+  // know about kinds.
   winners: Array<PlayerId>,
 };
 

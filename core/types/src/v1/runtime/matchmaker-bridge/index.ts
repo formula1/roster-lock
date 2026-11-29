@@ -1,18 +1,24 @@
 import { RosterLockV1Config } from "../../lock";
 import { UserSelection } from "../../request";
+import { ConnectionSetup, GameEndedResult } from "../game-launcher";
 
 // The wire protocol between a matchmaker UI (loaded in an <iframe>, e.g.
 // examples/mugen/services/titled-room/client) and its host shell (e.g.
 // core/match-agent/client), carried over a postMessage-backed MessageBridge
-// (@roster-lock/utils). All six calls are iframe -> host; the host never
-// initiates. MessageBridge itself is untyped (see its own docs) - these
+// (@roster-lock/utils). Requests are all iframe -> host. The host only
+// initiates events (matchStatus, trustedResult) - status pushes about a match
+// the guest already started, so a matchmaker that stays open while the game
+// runs can follow along.
+// MessageBridge itself is untyped (see its own docs) - these
 // types exist purely so both sides' thin bridge wrapper modules agree on
 // shape, not because MessageBridge enforces it.
 //
-// Deliberately excludes any raw-signing/private-key primitive - titled-room
-// (the first matchmaker built against this protocol) uses JWT/bearer auth,
-// not signatures, so nothing needs one yet. A future signature-auth
-// matchmaker would need a new request added here, not a workaround.
+// Deliberately excludes any raw-signing/private-key primitive for the host's
+// own identity - titled-room (the first matchmaker built against this
+// protocol) uses JWT/bearer auth, not signatures, so nothing needs one yet.
+// A future signature-auth matchmaker would need a new request added here,
+// not a workaround. (InitiateRelayEvent["machine"] goes the other way: a
+// keypair the matchmaker minted for one match, never the host's own.)
 
 // installGameLauncherPlugin(pluginName) - host installs the plugin package and
 // opens a lightbox that also lets the user finish local config
@@ -68,22 +74,96 @@ export type UpdateGameLauncherSettingsResponse = {};
 export type ValidateGameConfigRequest = { pluginName: string, gameConfig: unknown, rosterConfig: RosterLockV1Config };
 export type ValidateGameConfigResponse = { problems: Array<string> };
 
-// initiateRelay(...) - fire-and-forget event, not a request: the guest is
-// about to be torn down (host navigates away from the iframe entirely), so
-// there's nothing useful to await. Host merges this with whatever it already
-// has from requestSelection/updateGameLauncherSettings and navigates to
-// wherever it runs its own download/start-game flow.
+// initiateRelay(...) - fire-and-forget event, not a request. Host merges
+// this with whatever it already has from
+// requestSelection/updateGameLauncherSettings and runs its own
+// download/start-game flow, reporting progress back with matchStatus
+// events (the iframe stays loaded throughout).
 export type InitiateRelayEvent = {
+  // The relay-server machine identity to use for this match, when the
+  // matchmaker minted one (e.g. the website matchmaker registers each player
+  // in the relay room by account id with a fresh per-match keypair). Omitted
+  // means "use the host's own identity" (getIdentity), as titled-room does.
+  // Whichever is used is also the PlayerId a trustedResult names.
+  machine?: { machineId: string, keys: { publicKey: string, privateKey: string } },
   relay: { url: string, roomId: string },
   rosterConfig: RosterLockV1Config,
   gameLauncherPlugin: string,
-  isHost: boolean,
-  // A direct-tcp game launcher's rendezvous coordinator (see
-  // plugins/game-launcher/shared/direct-ip-coordinator and
-  // docs/v2/ikemen-go/game-coordinator.md) - null for game launchers that
-  // don't use one (a matchmaker resolves this the same way it resolves
-  // `relay`, e.g. titled-room's /room/start response).
-  coordinator: { host: string, port: number } | null,
+  // The coordinator that connects the players' machines - which kind
+  // (one of the game launcher's supportedConnectionModes) and where.
+  // Resolved by the matchmaker the same way it resolves `relay` (e.g.
+  // titled-room's /room/start response). Nobody is named host here: the
+  // coordinator decides.
+  coordinator: ConnectionSetup,
+};
+
+// ensureLatestGameLauncherBinary(pluginName) - host brings the plugin's game
+// executable up to the latest upstream release (GameLauncherPlugin
+// getSupportedVersion/getBinary) before a room is created or joined, so
+// players in a room start on the same build without updating by hand.
+// Staying on latest risks a broken release, but mismatched versions across
+// players are the more common failure. `updated` is true when a new build
+// was downloaded (a matchmaker can tell the room); `error` means the check or
+// download failed and the existing executable is kept. Rejects only when
+// there's no executable at all to fall back to.
+export type EnsureLatestGameLauncherBinaryRequest = { pluginName: string };
+export type EnsureLatestGameLauncherBinaryResponse = {
+  version: { title: string, id: string } | null,
+  updated: boolean,
+  error?: string,
+};
+
+// checkGameLauncherBinary(pluginName) - the configured executable's version
+// and the latest upstream release, without downloading anything. For a
+// matchmaker that's already in a room: updating mid-room can outlast a
+// ready timeout and split the room across versions, so it only tells the
+// player. latest is null (with error) when the check couldn't be made.
+export type CheckGameLauncherBinaryRequest = { pluginName: string };
+export type CheckGameLauncherBinaryResponse = {
+  current: { title: string, id: string } | null,
+  latest: { title: string, id: string } | null,
+  error?: string,
+};
+
+// matchStatus - host -> guest event, sent as the match started by
+// initiateRelay moves along. relayRoomId identifies which match, since a
+// matchmaker may run several in a row. "error" carries a message and means
+// the host gave up on this match. "selecting" is the sync-dl selection
+// exchange, which can run the roster's own selection scripts - usually
+// milliseconds, but not guaranteed - before "downloading" begins.
+export type MatchStatusEvent = {
+  relayRoomId: string,
+  status: "selecting" | "downloading" | "starting" | "playing" | "ended" | "error",
+  // For "error": a message to show the player. When the game launcher
+  // couldn't connect the players' machines, this is its own explanation.
+  error?: string,
+};
+
+// testConnection(pluginName, coordinator) - asks the host to run the game
+// launcher's own connection test for that coordinator
+// (ConnectionModeOption["testConnection"]) with this machine's settings for
+// it - e.g. before opening a room, so a player who can't connect is told up
+// front. `coordinator` is the same ConnectionSetup the matchmaker will later
+// put in initiateRelay. `result` is the coordinator's own shape, passed back
+// untouched - the matchmaker picked the coordinator, so it knows how to read
+// it (and whether to verify any proof in it server-side). tested: false when
+// the connection mode has no test. Rejects when the plugin doesn't support
+// that coordinator or this machine's settings for it are invalid.
+export type TestConnectionRequest = { pluginName: string, coordinator: ConnectionSetup };
+export type TestConnectionResponse = { tested: false } | { tested: true, result: unknown };
+
+// trustedResult - host -> guest event: the result the game-launcher plugin
+// itself read from the game (GameLauncherPlugin startGame's gameEnded), so
+// the matchmaker can report it without asking the player. A matchmaker that
+// doesn't want it just doesn't listen. `result` is the game's own
+// GameEndedResult ({ kind, value }) - a matchmaker knows which game it runs,
+// so it knows how to read it; player ids in it are relay machine ids (see
+// InitiateRelayEvent["machine"]). Only sent when the plugin could determine
+// a result - a crash or early quit sends none, so a matchmaker still needs a
+// manual fallback.
+export type TrustedResultEvent = {
+  relayRoomId: string,
+  result: GameEndedResult,
 };
 
 // Bridge message/event path names, so both sides reference the same literal
@@ -95,6 +175,11 @@ export const MATCHMAKER_BRIDGE_PATHS = {
   requestSelection: "requestSelection",
   updateGameLauncherSettings: "updateGameLauncherSettings",
   validateGameConfig: "validateGameConfig",
+  ensureLatestGameLauncherBinary: "ensureLatestGameLauncherBinary",
+  checkGameLauncherBinary: "checkGameLauncherBinary",
+  testConnection: "testConnection",
   initiateRelay: "initiateRelay",
+  matchStatus: "matchStatus",
+  trustedResult: "trustedResult",
   ready: "ready",
 } as const;

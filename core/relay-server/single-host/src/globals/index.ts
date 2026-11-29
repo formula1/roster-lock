@@ -1,5 +1,5 @@
 import { join } from "path";
-import { SymmetricEncryptionKey, SymmetricSignatureKey } from "@roster-lock/utils";
+import { SIGNATURE, SymmetricSignatureKey } from "@roster-lock/utils";
 
 // src/globals -> src -> single-host -> relay-server
 const RELAY_SERVER_DIR = join(__dirname, "../../..");
@@ -23,12 +23,12 @@ function enumEnv<T extends string>(name: string, allowed: readonly T[], fallback
   return value as T;
 }
 
-export function getGameCoordinatorEncryptionKey(): SymmetricEncryptionKey {
-  return requireEnv("GAME_COORDINATOR_ENCRYPTION_KEY") as SymmetricEncryptionKey;
-}
-
+// 64 hex chars (32 bytes) in production (NODE_ENV=production); anything else
+// just warns - see @roster-lock/utils README "Symmetric signing keys".
 export function getJWTSecret(): SymmetricSignatureKey {
-  return requireEnv("JWT_SECRET") as SymmetricSignatureKey;
+  return SIGNATURE.SYMMETRIC.checkKey(process.env.JWT_SECRET, {
+    name: "JWT_SECRET", production: process.env.NODE_ENV === "production",
+  });
 }
 
 // Optional: bootstraps a single admin on first /admin/login with these
@@ -85,7 +85,7 @@ export type ModelsVersion = "memory" | "postgres";
 const MODELS_VERSIONS: readonly ModelsVersion[] = ["memory", "postgres"];
 
 // Explicit switch for which model implementations (admins, matchmakers,
-// game coordinators, room stats) to run, same pattern as
+// room stats) to run, same pattern as
 // MESSAGE_QUEUE_VERSION. "memory" has no persistence across restarts;
 // "postgres" is backed by DATABASE_URL below, with schema migrations
 // applied automatically on startup.

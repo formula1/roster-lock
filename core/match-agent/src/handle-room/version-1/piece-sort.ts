@@ -1,5 +1,5 @@
 
-import { RosterLockV1Config, UserSelection } from "@roster-lock/types";
+import { RosterLockV1Config, UserSelection, GAME_RESULT_KINDS } from "@roster-lock/types";
 import { ROSTERLOCK_V1_CASTER_JSONSCHEMA } from "@roster-lock/shared";
 import { jsonBody, HTTPRequestHandler, HTTPError } from "../../utils/http-router";
 import { UserSelectionSchema } from "./schema/selected";
@@ -64,19 +64,24 @@ export const sortListPlugin: HTTPRequestHandler = async function(
   res.end(JSON.stringify(result));
 }
 
+// Either a full result ({ kind, value }) or, as before, a bare winners list.
 type GameCompleteBody = {
   lockConfig: unknown,
   localUsers: Array<string>,
   userSelections: Record<string, UserSelection>,
-  winners: Array<string>,
+  winners?: Array<string>,
+  result?: { kind: string, value: unknown },
 }
 
 const gameCompleteBodySchema: ZodType<GameCompleteBody> = z.object({
   lockConfig: z.unknown(),
   localUsers: z.array(z.string()),
   userSelections: z.record(z.string(), UserSelectionSchema),
-  winners: z.array(z.string()),
-}).strict();
+  winners: z.array(z.string()).optional(),
+  result: z.object({ kind: z.string(), value: z.unknown() }).strict().optional(),
+}).strict().refine((body) => body.winners !== undefined || body.result !== undefined, {
+  message: "winners or result is required",
+});
 
 export const gameComplete: HTTPRequestHandler = async function(
   this: V1Env, { req, res }
@@ -85,10 +90,12 @@ export const gameComplete: HTTPRequestHandler = async function(
   const parseResult = gameCompleteBodySchema.safeParse(body);
   if(!parseResult.success) throw new HTTPError(400, "Bad Form", parseResult.error);
   const { localUsers, userSelections, winners } = parseResult.data;
+  const result = parseResult.data.result
+    ?? { kind: GAME_RESULT_KINDS.winners, value: { winners: winners ?? [] } };
   const lockConfig = castLockConfig(parseResult.data.lockConfig);
 
   await this.pluginRuntime.pieceSort.handleGameComplete({
-    lockConfig, localUsers, userSelections, winners,
+    lockConfig, localUsers, userSelections, result,
   });
 
   res.writeHead(200, { "Content-Type": "application/json" });

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { StartGameArgs } from "@roster-lock/types";
 import Headless, { HeadlessGameConfig } from "../src/index";
 
-const CONNECTION = { type: "internal" } as const;
+const CONNECTION = { type: "headless", url: "http://headless.test", userArgs: {} };
 const TARGET = { platform: "linux", arch: "x64" } as const;
 
 function argsFor(gameConfig: Partial<HeadlessGameConfig>, gameEnded = vi.fn()): StartGameArgs<HeadlessGameConfig> {
@@ -32,7 +32,7 @@ describe("headless game-launcher plugin", () => {
       await vi.advanceTimersByTimeAsync(50);
 
       expect(handle.exited).toEqual({ code: 0 });
-      expect(gameEnded).toHaveBeenCalledExactlyOnceWith({ winners: ["pk-a:0"] });
+      expect(gameEnded).toHaveBeenCalledExactlyOnceWith({ kind: "winners", value: { winners: ["pk-a:0"] } });
     } finally {
       vi.useRealTimers();
     }

@@ -11,11 +11,13 @@ import { stat } from "fs/promises"
 import { runUntrustedScript, ScriptStarter } from "./run-untrusted";
 import { downloadToFolder, DownloadToFolderArg } from "./download";
 import { IPieceSort, PieceSort } from "./PieceSort";
-import { IGameLauncher, GameLauncher, GameLauncherLocalSettings, AvailableGameLauncher, StartGameRequest } from "./GameLauncher";
+import {
+  IGameLauncher, GameLauncher, GameLauncherLocalSettings, AvailableGameLauncher, StartGameRequest, isConnectionSetupError,
+} from "./GameLauncher";
 import { PluginPackageType } from "./plugin-management/package";
 
 export { IPieceSort }
-export { IGameLauncher, GameLauncherLocalSettings, AvailableGameLauncher, StartGameRequest }
+export { IGameLauncher, GameLauncherLocalSettings, AvailableGameLauncher, StartGameRequest, isConnectionSetupError }
 export interface IPluginManager {
   readonly pluginDir: string
   pieceSort: IPieceSort,

@@ -13,7 +13,6 @@ function Home() {
 import { AuthRoute, AuthPaths } from "./pages/auth";
 import { UsersRoute, UsersPaths } from "./pages/users";
 import { MatchMakerRoute, MatchMakerPaths } from "./pages/matchmaker";
-import { GameCoordinatorRoute, GameCoordinatorPaths } from "./pages/game-coordinators";
 import { NotFound } from "./pages/error/notfound";
 function App() {
   return (
@@ -23,7 +22,6 @@ function App() {
         {AuthRoute}
         {UsersRoute}
         {MatchMakerRoute}
-        {GameCoordinatorRoute}
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
@@ -43,7 +41,6 @@ function MainMenu() {
         <Link to="/">Home</Link>
         <Link to={UsersPaths.root}>Users</Link>
         <Link to={MatchMakerPaths.root}>Match Makers</Link>
-        <Link to={GameCoordinatorPaths.root}>Game Coordinators</Link>
         <div style={{ flexGrow: 1 }} />
         {user ? (
           <>

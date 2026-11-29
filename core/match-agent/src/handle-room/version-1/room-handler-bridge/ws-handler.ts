@@ -19,6 +19,7 @@ export const wsHandler: WebSocketHandlerCallback = async function(
       return await exchangeAndDownloadSelections(fileDB, pluginRuntime, roomRequest, {
         onState: (state)=>{gameBridge.sendEvent("room-state", state)},
         onDownloadProgress: (event)=>{gameBridge.sendEvent("download-progress", event)},
+        onMachines: (machines)=>{gameBridge.sendEvent("room-machines", machines)},
       }, (relayRoomId, ctx)=>{ gameCompletionContext.set(relayRoomId, ctx); });
     });
     gameBridge.sendEvent("ready", {});

@@ -78,27 +78,23 @@ copied out of one.
 
 ## Connection modes
 
-Only `direct-tcp` is in `supportedConnectionModes`, and it's fully working: the room
-host's `connectionConfig` has `party: "host"` (`-ip ""` - an *empty* value, not an
-omitted flag; see below - listening on `connectionConfig.port`); everyone else gets
-`party: "client"` (`-ip connectionConfig.hostIp`, same port). This plugin never talks to
-a coordinator itself and has no dependency on `@roster-lock/direct-ip-coordinator` at
-all - `connectionConfig` here is already resolved by the time `startGame` sees it.
-Whoever called `startGame` (in practice: match-agent's own `GameLauncher.startGame`, see
-`core/plugin-runtime/src/GameLauncher.ts`) took a `ConnectionSetup` carrying a
-`coordinator: { host, port }` address instead, and ran the rendezvous handshake against
-it before ever invoking this plugin - the host registers once its process is spawned, a
-client blocks until the host has, then learns the host's real address from the reply.
-See `@roster-lock/direct-ip-coordinator`'s own comments and
-`docs/v2/ikemen-go/game-coordinator.md` for that handshake itself.
+`supportedConnectionModes` has one entry: the direct-IP coordinator
+(`"direct-ip"`, from `@roster-lock/direct-ip-coordinator`). A match's
+`connectionConfig` names the coordinator (`type`, `url` - chosen by the
+matchmaker) plus this machine's own settings for it (`userArgs`, set by the
+player in match-agent's settings form):
 
-The address handed back prefers localhost/LAN over routing out through whatever's
-reachable from outside the coordinator: the host reports its own non-internal network
-addresses when it registers, and a client the coordinator sees arriving from the same
-network as the host (same observed remote address - true both for literally the same
-machine and for two different machines behind the same NAT/router) gets one of those
-addresses instead of the host's address as seen from outside. `"127.0.0.1"` remains the
-fallback only when the host reported no usable local address.
+- `hostPort` - the TCP port Ikemen listens on when this machine hosts (the one to
+  forward in a router).
+- `hostPreference` - `"Likes Hosting"`, `"Willing to Host"` or `"Do not Host"`.
+
+`startGame` connects through the coordinator itself (`connectDirectIp`): it decides
+who hosts and what everyone else dials - `127.0.0.1` on one computer, a LAN address
+on one network, the host's public address when the coordinator can reach it, or this
+machine's end of a peer-to-peer WebRTC tunnel when nobody can be reached. The host
+then runs with `-ip ""` (an *empty* value, not an omitted flag; see below), listening
+on its port; everyone else with `-ip <hostIp>` on the port they were given. A tunnel
+stays open until the game exits.
 
 ### `-ip` must be present on both sides - "omit" and "blank" are not the same
 
@@ -111,14 +107,6 @@ no handshake. That's indistinguishable from a working netplay host until you not
 "client" process sitting idle with nothing to connect to. `buildArgs.ts` passes
 `-ip ""` (the flag, with an empty value) for the host and `-ip <address>` for the
 client - both sides always pass the flag.
-
-`room` and `internal` are **not** claimed as supported, on purpose - `room` needs a real
-bridge that tunnels Ikemen's TCP connection over whatever the room's actual transport is
-(WebRTC data channel, websocket, etc. - see the "WebRTC games" design discussion for the
-intended shape: two local bridge processes, ICE/SDP signaled through the relay room),
-and that bridge doesn't exist yet. Don't add `"room"` to `supportedConnectionModes` until
-`startGame` actually handles it - a plugin claiming a mode it can't fulfill is worse than
-one that's honest about not supporting it yet.
 
 ## Version checking
 
@@ -209,9 +197,9 @@ for everyone - it arrives via `StartGameArgs["gameConfig"]`. `localConfigSchema`
 `{}` - the only per-machine value this plugin needs today is `binaryLocation`, which
 `GameLauncherPlugin` already handles as its own first-class concept (passed directly to
 `startGame`/`getLocalVersion`/`getSupportedVersion`), not something bundled into a
-generic local-config blob. A preferred local port would belong here once `room` mode has
-a bridge that needs one - `direct-tcp`'s port is chosen at room-creation time and arrives
-already resolved on `connectionConfig`, so it isn't a local setting this plugin owns.
+generic local-config blob. The hosting port and hosting preference
+are per-machine too, but they're the direct-IP coordinator's settings
+(`supportedConnectionModes["direct-ip"].userArgs`), not this plugin's.
 
 ## Team mode comes from the selection config
 

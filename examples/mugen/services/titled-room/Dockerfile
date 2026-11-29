@@ -34,6 +34,18 @@ COPY core/types/package.json core/types/tsconfig.json core/types/
 COPY core/types/src/ core/types/src/
 COPY core/utils/package.json core/utils/tsconfig.json core/utils/
 COPY core/utils/src/ core/utils/src/
+# ROOM_WEBHOOK_KEY (the coordinator's per-room webhook key)
+COPY core/room-utils/package.json core/room-utils/tsconfig.json core/room-utils/
+COPY core/room-utils/src/ core/room-utils/src/
+# ikemen-go's own workspace dependencies, built by its "prepare" too: the
+# zip extractor its getBinary uses and the direct-IP coordinator client
+# (plus its protocol types) its startGame connects through.
+COPY plugins/download/archive/zip/package.json plugins/download/archive/zip/tsconfig.json plugins/download/archive/zip/
+COPY plugins/download/archive/zip/src/ plugins/download/archive/zip/src/
+COPY plugins/game-launcher/shared/direct-ip-coordinator/types/package.json plugins/game-launcher/shared/direct-ip-coordinator/types/tsconfig.json plugins/game-launcher/shared/direct-ip-coordinator/types/
+COPY plugins/game-launcher/shared/direct-ip-coordinator/types/src/ plugins/game-launcher/shared/direct-ip-coordinator/types/src/
+COPY plugins/game-launcher/shared/direct-ip-coordinator/client/package.json plugins/game-launcher/shared/direct-ip-coordinator/client/tsconfig.json plugins/game-launcher/shared/direct-ip-coordinator/client/
+COPY plugins/game-launcher/shared/direct-ip-coordinator/client/src/ plugins/game-launcher/shared/direct-ip-coordinator/client/src/
 COPY plugins/game-launcher/ikemen-go/package.json plugins/game-launcher/ikemen-go/tsconfig.json plugins/game-launcher/ikemen-go/
 COPY plugins/game-launcher/ikemen-go/src/ plugins/game-launcher/ikemen-go/src/
 COPY examples/mugen/services/titled-room/package.json examples/mugen/services/titled-room/
@@ -68,7 +80,7 @@ EXPOSE 80
 # hardcoded/env-configured (see game-launchers.ts), not admin-managed.
 #
 # A deployment's real RELAY_SERVER_URL/PUBLIC_RELAY_SERVER_URL,
-# AUTH_SERVICE_URL, matchmaker signing keypair, and coordinator address are
+# AUTH_SERVICE_URL, matchmaker signing keypair, and coordinator URL are
 # provided as regular environment variables (docker-compose
 # `environment:`/`env_file:`) and written out here to `.dev.vars`, wrangler
 # dev's standard local-only vars/secrets override file - wrangler dev never
@@ -81,9 +93,11 @@ CMD ["sh", "-c", "\
     [ -n \"$MATCHMAKER_PUBLIC_KEY\" ] && echo \"MATCHMAKER_PUBLIC_KEY=$MATCHMAKER_PUBLIC_KEY\"; \
     [ -n \"$MATCHMAKER_SECRET_KEY\" ] && echo \"MATCHMAKER_SECRET_KEY=$MATCHMAKER_SECRET_KEY\"; \
     [ -n \"$AUTH_SERVICE_URL\" ] && echo \"AUTH_SERVICE_URL=$AUTH_SERVICE_URL\"; \
-    [ -n \"$GAME_COORDINATOR_ID\" ] && echo \"GAME_COORDINATOR_ID=$GAME_COORDINATOR_ID\"; \
-    [ -n \"$IKEMEN_COORDINATOR_TCP_HOST\" ] && echo \"IKEMEN_COORDINATOR_TCP_HOST=$IKEMEN_COORDINATOR_TCP_HOST\"; \
-    [ -n \"$IKEMEN_COORDINATOR_TCP_PORT\" ] && echo \"IKEMEN_COORDINATOR_TCP_PORT=$IKEMEN_COORDINATOR_TCP_PORT\"; \
+    [ -n \"$IKEMEN_COORDINATOR_TYPE\" ] && echo \"IKEMEN_COORDINATOR_TYPE=$IKEMEN_COORDINATOR_TYPE\"; \
+    [ -n \"$IKEMEN_COORDINATOR_URL\" ] && echo \"IKEMEN_COORDINATOR_URL=$IKEMEN_COORDINATOR_URL\"; \
+    [ -n \"$IKEMEN_COORDINATOR_WEBHOOK_URL\" ] && echo \"IKEMEN_COORDINATOR_WEBHOOK_URL=$IKEMEN_COORDINATOR_WEBHOOK_URL\"; \
+    [ -n \"$COORDINATOR_API_KEY\" ] && echo \"IKEMEN_COORDINATOR_API_KEY=$COORDINATOR_API_KEY\"; \
+    true; \
   } > .dev.vars && \
   npx wrangler d1 execute roster-lock-titled-room-db --local --file=./src/db/schema.sql && \
   npx wrangler dev --ip 0.0.0.0 --port 80 \

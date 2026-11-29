@@ -1,5 +1,6 @@
-// Registers this deployment's matchmaker (titled-room) and game coordinator
-// (direct-ip-coordinator) with relay-room's admin API - mirrors
+// Registers this deployment's matchmaker (titled-room) with relay-room's
+// admin API (game coordinators aren't registered - the matchmaker names its
+// own in each create-room call) - mirrors
 // examples/full-local/integration/src/setupServers.ts's equivalent
 // functions exactly, just against mugen's own services.
 
@@ -60,40 +61,4 @@ async function addMatchMakerToRelay(publicRelayServerUrl: string, jwt: string, b
   const json = await response.json();
   if(!response.ok) throw new ErrorWithDetails("Failed to add matchmaker to relay", json);
   return json as { id: string, name: string, publicKey: string };
-}
-
-// game_coordinators.id is the PRIMARY KEY and .name is also UNIQUE, and this
-// always registers under the same fixed id/name - same story as
-// ensureMatchMakerRegistered above.
-export async function ensureGameCoordinatorRegistered(
-  publicRelayServerUrl: string, jwt: string,
-  body: { id: string, name: string, success_webhook_url: string, failure_webhook_url: string, api_key: string }
-){
-  const existing = await getGameCoordinator(publicRelayServerUrl, jwt, body.id);
-  if(existing) return existing;
-  return addGameCoordinatorToRelay(publicRelayServerUrl, jwt, body);
-}
-
-async function getGameCoordinator(publicRelayServerUrl: string, jwt: string, id: string){
-  const response = await fetch(`${publicRelayServerUrl}/api/v1/game-coordinator/${id}`, {
-    headers: { "Authorization": `Bearer ${jwt}` },
-  });
-  if(response.status === 404) return null;
-  const json = await response.json();
-  if(!response.ok) throw new ErrorWithDetails("Failed to look up game coordinator", json);
-  return json as { id: string, name: string };
-}
-
-async function addGameCoordinatorToRelay(
-  publicRelayServerUrl: string, jwt: string,
-  body: { id: string, name: string, success_webhook_url: string, failure_webhook_url: string, api_key: string }
-){
-  const response = await fetch(`${publicRelayServerUrl}/api/v1/game-coordinator`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${jwt}` },
-    body: JSON.stringify(body),
-  });
-  const json = await response.json();
-  if(!response.ok) throw new ErrorWithDetails("Failed to add game coordinator to relay", json);
-  return json as { id: string, name: string };
 }

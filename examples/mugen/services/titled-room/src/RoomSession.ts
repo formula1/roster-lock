@@ -3,7 +3,7 @@ import { createShaFromJSON } from "@roster-lock/utils";
 import { RoomMachine } from "@roster-lock/types";
 import { Env, RoomData, RoomParticipant, PublicUserProfile } from "./types";
 import { createRelayRoom } from "./relay-client";
-import { gameCoordinatorFor, GameCoordinatorConfig } from "./game-launchers";
+import { gameCoordinatorFor, relayCoordinatorFor, GameCoordinatorConfig } from "./game-launchers";
 
 type JoinRequest = PublicUserProfile & { machineId: string };
 type WebSocketSession = { userId: string; identifier: string };
@@ -256,7 +256,7 @@ export class RoomSession implements DurableObject {
       // means the deployment's config drifted after this room was created,
       // not something the host did. Not worth trying to preserve the room
       // for a retry that can't succeed differently.
-      let coordinator: GameCoordinatorConfig | false;
+      let coordinator: GameCoordinatorConfig;
       try {
         coordinator = await gameCoordinatorFor(this.env, room.gameLauncherPlugin);
       } catch (e) {
@@ -274,11 +274,12 @@ export class RoomSession implements DurableObject {
 
       let relay: { roomId: string };
       try {
+        const rosterConfigHash = await createShaFromJSON(room.rosterConfig);
         relay = await createRelayRoom(this.env, {
           rosterConfig: room.rosterConfig,
-          rosterConfigHash: await createShaFromJSON(room.rosterConfig),
+          rosterConfigHash,
           machines,
-          coordinatorId: coordinator ? coordinator.id : false,
+          coordinator: await relayCoordinatorFor(coordinator, { rosterConfigHash, machines }),
         });
       } catch (e) {
         const message = (e as Error).message;
@@ -305,13 +306,13 @@ export class RoomSession implements DurableObject {
         return this.errorResponse(e);
       }
 
-      // Clients learn the game-coordinator's address the same way they learn
+      // Clients learn the game coordinator's URL the same way they learn
       // relayUrl - here, not through a separately configured env var per
-      // client (see docs/v2/ikemen-go/game-coordinator.md).
+      // client.
       const startPayload = {
         relayUrl: this.env.PUBLIC_RELAY_SERVER_URL || this.env.RELAY_SERVER_URL!,
         roomId: relay.roomId,
-        coordinator: coordinator ? coordinator.address : null,
+        coordinator: { type: coordinator.type, url: coordinator.url },
       };
       this.broadcast({ type: "GAME_HAS_STARTED", payload: startPayload });
       return new Response(JSON.stringify({ success: true, ...startPayload }), { headers: { "Content-Type": "application/json" } });

@@ -31,7 +31,7 @@ program
 
 program
   .command("server-setup")
-  .description("Register the matchmaker + game coordinator with the relay (assumes docker services are already up)")
+  .description("Register the matchmaker with the relay (assumes docker services are already up)")
   .action(async ()=>{
     await runServers();
   });

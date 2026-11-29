@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
-import { ConnectionConfig, StartGameArgs, RosterLockV1Config } from "@roster-lock/types";
-import { buildIkemenArgs, IkemenGameConfig } from "../src/startGame/buildArgs";
+import { StartGameArgs, RosterLockV1Config } from "@roster-lock/types";
+import { buildIkemenArgs, IkemenGameConfig, IkemenNetplay } from "../src/startGame/buildArgs";
 import { resolveOfficialTeamMode } from "../src/selectionValidation";
 
 // The real MUGEN example config, not a hand-written stub - it's what proves the
@@ -31,7 +31,7 @@ const BAIKEN = "@elecbyte/kung-fu-man-thunder";
 const KYO = "@elecbyte/kung-fu-man-shadow";
 const TRAINING_ROOM = "@elecbyte/training-room";
 
-const HOST: ConnectionConfig = { type: "direct-tcp", party: "host", port: 7500 };
+const HOST: IkemenNetplay = { party: "host", port: 7500 };
 const LOG_PATH = "/tmp/roster-lock-ikemen-log.txt";
 
 // match-agent names piece folders with a ULID, never with the piece's own name.
@@ -52,7 +52,7 @@ async function buildArgs(
   options: {
     stage?: string,
     gameConfig?: unknown,
-    connection?: ConnectionConfig,
+    connection?: IkemenNetplay,
     config?: RosterLockV1Config,
   } = {},
 ){
@@ -232,16 +232,10 @@ describe("buildIkemenArgs - connection", () => {
 
   it("passes -ip for a client, using the resolved host address", async () => {
     const args = await buildArgs({ alice: [KFM], bob: [KYO] }, {
-      connection: { type: "direct-tcp", party: "client", port: 7500, hostIp: "10.0.0.5" },
+      connection: { party: "client", port: 7500, hostIp: "10.0.0.5" },
     });
     expect(valueOf(args, "-ip")).toBe("10.0.0.5");
     expect(valueOf(args, "-setport")).toBe("7500");
-  });
-
-  it("refuses connection types it can't actually drive", async () => {
-    await expect(buildArgs({ alice: [KFM], bob: [KYO] }, {
-      connection: { type: "internal" },
-    })).rejects.toThrow(/doesn't support connection type "internal"/);
   });
 });
 

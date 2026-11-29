@@ -1,7 +1,7 @@
 import { MessageBridge } from "@roster-lock/utils";
 import { HTTPRequestHandler, HTTPError } from "../../../utils/http-router";
 import { WebSocketHandlerCallback } from "../../../utils/websocket-router";
-import { V1Env } from "../globals/types";
+import { V1Env, TrustedResult } from "../globals/types";
 
 export const getGameProcessStatus: HTTPRequestHandler = async function(
   this: V1Env, { res }, routeInfo
@@ -19,6 +19,7 @@ export const getGameProcessStatus: HTTPRequestHandler = async function(
 function summarizeProcesses(env: V1Env){
   return Array.from(env.processHandles.entries()).map(([handleId, entry]) => ({
     handleId, pluginName: entry.pluginName, exited: entry.handle.exited,
+    relayRoomId: entry.relayRoomId, result: entry.result ?? null,
   }));
 }
 
@@ -33,8 +34,9 @@ export const listGameProcesses: HTTPRequestHandler = async function(
 }
 
 // WS counterpart to listGameProcesses - pushes a "processes" snapshot as
-// soon as a client connects, then again on every processEvents "changed" (a
-// process started, exited, or crashed). No "ready" handshake like the other
+// soon as a client connects, then again on every processEvents.changed (a
+// process started, exited, crashed, or reported a result), plus a
+// "trustedResult" event when a plugin reports a winner. No "ready" handshake like the other
 // WS routes here use: those exist so a client knows it's safe to send a
 // request (onRequest handlers registered), but this route never receives a
 // request at all - it's pure server push, so the first "processes" event
@@ -48,9 +50,20 @@ export const gameProcessesWs: WebSocketHandlerCallback = async function(
       bridge.handleMessage(JSON.parse(message.toString()));
     });
 
+    // Also sent once up front (below), so it's the one listener kept named.
     const sendSnapshot = ()=>{ bridge.sendEvent("processes", summarizeProcesses(this)); };
-    this.processEvents.on("changed", sendSnapshot);
-    ws.on("close", ()=>{ this.processEvents.off("changed", sendSnapshot); });
+    const offChanged = this.processEvents.changed(sendSnapshot);
+    // Its own event, not just a field in the next snapshot, so a client
+    // doesn't have to diff snapshots to notice a game just finished. A
+    // client that connects after the fact still finds it in the snapshot's
+    // `result`.
+    const offTrustedResult = this.processEvents.trustedResult((result: TrustedResult)=>{
+      bridge.sendEvent("trustedResult", result);
+    });
+    ws.on("close", ()=>{
+      offChanged();
+      offTrustedResult();
+    });
 
     sendSnapshot();
   }catch(e){

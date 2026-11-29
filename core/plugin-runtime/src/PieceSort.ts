@@ -1,6 +1,6 @@
 import { mkdir } from "fs/promises";
 import { join as pathJoin } from "path";
-import { PieceSelectionSortPlugin } from "@roster-lock/types";
+import { PieceSelectionSortPlugin, readWinners } from "@roster-lock/types";
 import { getPluginModuleByName, getPluginFullOfType } from "./plugin-management";
 import type { PluginManager } from "./PluginHandler";
 
@@ -21,8 +21,9 @@ export interface IPieceSort {
   handleFullSelection(
     arg: Omit<HandleFullSelectionArg, "dataDir">
   ): Promise<void>
+  // winners is derived from result (readWinners) for every plugin.
   handleGameComplete(
-    arg: Omit<HandleGameCompleteArg, "dataDir">
+    arg: Omit<HandleGameCompleteArg, "dataDir" | "winners">
   ): Promise<void>
 }
 
@@ -52,12 +53,13 @@ export class PieceSort implements IPieceSort {
     }));
   }
 
-  async handleGameComplete(arg: Omit<HandleGameCompleteArg, "dataDir">){
+  async handleGameComplete(arg: Omit<HandleGameCompleteArg, "dataDir" | "winners">){
+    const winners = readWinners(arg.result) ?? [];
     const plugins = await this.allPlugins();
     await Promise.all(plugins.map(async ({ packageName, plugin })=>{
       try {
         const dataDir = await this.dataDirFor(packageName);
-        await plugin.handleGameComplete({ ...arg, dataDir });
+        await plugin.handleGameComplete({ ...arg, winners, dataDir });
       }catch(e){
         console.error(`piece-selection-sort plugin "${packageName}" failed in handleGameComplete`, e);
       }

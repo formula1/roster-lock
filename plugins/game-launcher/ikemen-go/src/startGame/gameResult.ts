@@ -1,4 +1,4 @@
-import { StartGameArgs, GameEndedResult } from "@roster-lock/types";
+import { StartGameArgs, WinnersResult, GAME_RESULT_KINDS } from "@roster-lock/types";
 import { IkemenGameConfig } from "../selectionValidation";
 import { sortedPlayerIds } from "./buildArgs";
 import { handleLog } from "./handle-log";
@@ -13,9 +13,9 @@ import { handleLog } from "./handle-log";
 // counted", the correct conservative default here.
 export async function resolveGameEndedResult(
   logFile: string, args: StartGameArgs<IkemenGameConfig>
-): Promise<GameEndedResult | undefined> {
+): Promise<WinnersResult | undefined> {
   const parsed = await handleLog(logFile) as { WinSide?: unknown } | null;
   const winSide = parsed?.WinSide;
   if(winSide !== 0 && winSide !== 1) return undefined;
-  return { winners: [sortedPlayerIds(args)[winSide]] };
+  return { kind: GAME_RESULT_KINDS.winners, value: { winners: [sortedPlayerIds(args)[winSide]] } };
 }

@@ -1,5 +1,6 @@
-import { createShaFromJSON } from "@roster-lock/utils";
-import { RosterLockV1Config } from "@roster-lock/types";
+import { createShaFromJSON, SIGNATURE, SymmetricSignatureKey } from "@roster-lock/utils";
+import { ROOM_WEBHOOK_KEY } from "@roster-lock/room-utils";
+import { RosterLockV1Config, RoomCoordinator, RoomMachine } from "@roster-lock/types";
 import { validateGameConfig } from "@roster-lock/game-launcher-ikemen-go/selection-validation";
 import ikemenPackageJson from "@roster-lock/game-launcher-ikemen-go/package.json";
 import { Env } from "./types";
@@ -66,22 +67,58 @@ export async function assertGameConfigValid(
   }
 }
 
-// The address a client should connect to once the room starts (see
-// docs/v2/ikemen-go/game-coordinator.md: the client learns this the same way
-// it learns relayUrl, via the /room/start response/broadcast). Deployment-
-// configured (env vars), not admin-managed - see wrangler.toml/Dockerfile.
-export type GameCoordinatorConfig = { id: string, address: { host: string, port: number } };
+// The coordinator every player's match-agent connects to once the room
+// starts - learned the same way as relayUrl, via the /room/start
+// response/broadcast. Deployment-configured (env vars), not admin-managed -
+// see wrangler.toml/Dockerfile. `webhookUrl` and `apiKey` are what this
+// matchmaker vouches for the coordinator to the relay server with
+// (coordinators aren't registered with the relay) - see relayCoordinatorFor.
+export type GameCoordinatorConfig = { type: string, url: string, webhookUrl: string, apiKey: SymmetricSignatureKey };
 
-export async function gameCoordinatorFor(env: Env, pluginName: string): Promise<GameCoordinatorConfig | false> {
+// 64 hex chars when ENVIRONMENT=production; anything else just warns.
+export function coordinatorApiKey(env: Pick<Env, "IKEMEN_COORDINATOR_API_KEY" | "ENVIRONMENT">) {
+  return SIGNATURE.SYMMETRIC.checkKey(env.IKEMEN_COORDINATOR_API_KEY, {
+    name: "IKEMEN_COORDINATOR_API_KEY", production: env.ENVIRONMENT === "production",
+  });
+}
+
+// Mandatory: ikemen-go plays over direct-tcp, and direct-tcp always goes
+// through a coordinator - a deployment without one can't run a match, so it
+// fails here (room creation) rather than once a match starts.
+export async function gameCoordinatorFor(env: Env, pluginName: string): Promise<GameCoordinatorConfig> {
   if (pluginName !== IKEMEN_PLUGIN_NAME) {
     throw new Error(`No game-launcher config for "${pluginName}"`);
   }
-  if (!env.GAME_COORDINATOR_ID) return false;
-  if (!env.IKEMEN_COORDINATOR_TCP_HOST || !env.IKEMEN_COORDINATOR_TCP_PORT) {
-    throw new Error("GAME_COORDINATOR_ID is set but IKEMEN_COORDINATOR_TCP_HOST/IKEMEN_COORDINATOR_TCP_PORT are missing");
+  if (
+    !env.IKEMEN_COORDINATOR_TYPE || !env.IKEMEN_COORDINATOR_URL
+    || !env.IKEMEN_COORDINATOR_WEBHOOK_URL || !env.IKEMEN_COORDINATOR_API_KEY
+  ) {
+    throw new Error(
+      "This deployment has no game coordinator: set IKEMEN_COORDINATOR_TYPE, IKEMEN_COORDINATOR_URL, "
+      + "IKEMEN_COORDINATOR_WEBHOOK_URL and IKEMEN_COORDINATOR_API_KEY"
+    );
   }
   return {
-    id: env.GAME_COORDINATOR_ID,
-    address: { host: env.IKEMEN_COORDINATOR_TCP_HOST, port: Number(env.IKEMEN_COORDINATOR_TCP_PORT) },
+    type: env.IKEMEN_COORDINATOR_TYPE,
+    url: env.IKEMEN_COORDINATOR_URL,
+    webhookUrl: env.IKEMEN_COORDINATOR_WEBHOOK_URL,
+    apiKey: coordinatorApiKey(env),
+  };
+}
+
+// The coordinator as the relay server sees it for one room: its webhook URLs
+// and a key derived from the api key for just this room's roster and machines
+// (ROOM_WEBHOOK_KEY) - the relay never gets the api key itself.
+export async function relayCoordinatorFor(
+  coordinator: GameCoordinatorConfig, room: { rosterConfigHash: string, machines: Array<RoomMachine> },
+): Promise<RoomCoordinator> {
+  const webhookKeyNonce = ROOM_WEBHOOK_KEY.generateNonce();
+  return {
+    successWebhookUrl: `${coordinator.webhookUrl}/webhook/room-complete`,
+    failureWebhookUrl: `${coordinator.webhookUrl}/webhook/room-failure`,
+    webhookKey: await ROOM_WEBHOOK_KEY.derive(coordinator.apiKey, {
+      nonce: webhookKeyNonce, rosterConfigHash: room.rosterConfigHash, machines: room.machines,
+    }),
+    webhookKeyNonce,
   };
 }

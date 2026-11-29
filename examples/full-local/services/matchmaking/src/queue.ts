@@ -7,10 +7,30 @@ function getEnv(name: string): string {
 
 const PUBLIC_RELAY_SERVER_URL = getEnv("PUBLIC_RELAY_SERVER_URL");
 const RELAY_SERVER_URL = getEnv("RELAY_SERVER_URL");
-const GAME_COORDINATOR_ID = getEnv("GAME_COORDINATOR_ID");
+// The game coordinator this matchmaker delegates every room to, named in
+// each signed create-room call (the relay doesn't register coordinators).
+// GAME_COORDINATOR_URL is its relay-reachable address; COORDINATOR_API_KEY
+// the api key it shares with this matchmaker - the relay never gets it, only
+// a per-room key derived from it (see roomCoordinator).
+const GAME_COORDINATOR_URL = getEnv("GAME_COORDINATOR_URL");
+const COORDINATOR_API_KEY = SIGNATURE.SYMMETRIC.checkKey(process.env.COORDINATOR_API_KEY, {
+  name: "COORDINATOR_API_KEY", production: process.env.NODE_ENV === "production",
+});
+
+async function roomCoordinator(match: MatchInfo){
+  const webhookKeyNonce = ROOM_WEBHOOK_KEY.generateNonce();
+  return {
+    successWebhookUrl: `${GAME_COORDINATOR_URL}/webhook/room-complete`,
+    failureWebhookUrl: `${GAME_COORDINATOR_URL}/webhook/room-failure`,
+    webhookKey: await ROOM_WEBHOOK_KEY.derive(COORDINATOR_API_KEY, {
+      nonce: webhookKeyNonce, rosterConfigHash: match.rosterConfigHash, machines: match.machines,
+    }),
+    webhookKeyNonce,
+  };
+}
 
 
-import { LinkedList } from './utils/LinkedList';
+import { RingDeque } from '@roster-lock/utils';
 
 type User = {
   machineId: string;
@@ -56,14 +76,14 @@ type Match = {
 type RosterHash = string;
 export class MatchmakingQueue {
   public totalUsers = 0;
-  private queue: Map<RosterHash, LinkedList<StoredUser>> = new Map();
+  private queue: Map<RosterHash, RingDeque<StoredUser>> = new Map();
   private matches: Map<RosterHash, Array<Match>> = new Map();
 
 
   getUserQueue(hash: RosterHash) {
     const list = this.queue.get(hash);
     if(list) return list;
-    const newList = new LinkedList<StoredUser>();
+    const newList = new RingDeque<StoredUser>();
     this.queue.set(hash, newList);
     return newList;
   }
@@ -123,7 +143,7 @@ export class MatchmakingQueue {
         index++;
         continue;
       }
-      list.remove(index);
+      list.removeAt(index);
       clearTimeout(node.timeout);
       this.totalUsers--;
       return true;
@@ -206,18 +226,20 @@ export class MatchmakingQueue {
 
 import { CreateRoomBody } from './types';
 import { SIGNATURE } from '@roster-lock/utils';
+import { ROOM_WEBHOOK_KEY } from '@roster-lock/room-utils';
 import { getSignatureKeys } from './globals/signature-keys';
 
 type PrivateKey = Parameters<typeof SIGNATURE.ASYMMETRIC.createSignature>[0];
 
 async function createMatch(match: MatchInfo){
   const { publicKey, secretKey } = await getSignatureKeys();
+  const coordinator = await roomCoordinator(match);
   const signiture = await SIGNATURE.ASYMMETRIC.createSignature(secretKey as PrivateKey, {
     service: 'create-room',
     publicKey: publicKey,
     rosterConfigHash: match.rosterConfigHash,
     machines: match.machines,
-    coordinatorId: GAME_COORDINATOR_ID,
+    coordinator,
   });
 
 
@@ -226,7 +248,7 @@ async function createMatch(match: MatchInfo){
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       ...match,
-      coordinatorId: GAME_COORDINATOR_ID,
+      coordinator,
       publicKey: publicKey,
       signature: signiture,
     } satisfies CreateRoomBody)

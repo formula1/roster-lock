@@ -1,0 +1,41 @@
+{
+  "name": "@roster-lock/direct-ip-coordinator",
+  "version": "1.0.0",
+  "description": "Client half of the direct-IP coordinator: connects players' machines for a direct-TCP game (localhost, LAN, internet, or a WebRTC tunnel), as decided by @roster-lock/direct-ip-coordinator-server",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/formula1/roster-lock.git",
+    "directory": "plugins/game-launcher/shared/direct-ip-coordinator/client"
+  },
+  "license": "JSON",
+  "author": "Sam Tobia",
+  "type": "commonjs",
+  "main": "dist/index.js",
+  "types": "./src/index.ts",
+  "files": [
+    "dist",
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "rimraf ./dist && tsc",
+    "prepare": "pnpm run build",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^25.9.1",
+    "@types/ws": "^8.18.1",
+    "rimraf": "^6.1.3",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.5",
+    "ws": "^8.19.0"
+  },
+  "dependencies": {
+    "@roster-lock/direct-ip-coordinator-types": "workspace:*",
+    "@roster-lock/types": "workspace:*",
+    "@roster-lock/utils": "workspace:*",
+    "werift": "0.26.0"
+  }
+}

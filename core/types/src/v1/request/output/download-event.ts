@@ -47,3 +47,17 @@ export type RosterLockDownloadUpdate = (
   }
 )
 
+
+// A RosterLockDownloadUpdate as the relay forwards it to every machine in the
+// room (the sender included). `publicKey` is the machine the update is about,
+// stamped by the relay from the socket it arrived on - never self-reported by
+// the sender, so it can't be spoofed or left out.
+export type RosterLockPeerDownloadUpdate = RosterLockDownloadUpdate & { publicKey: string };
+
+// Download keys for one piece: the per-piece updates in RosterLockDownloadUpdate
+// share it, the room-wide ones (downloadAllComplete / downloadFullFailure)
+// have none.
+export function rosterLockDownloadPieceKey(update: RosterLockDownloadUpdate): string | null {
+  if(!("pieceType" in update)) return null;
+  return `${update.pieceType}:${update.pieceVersions.logic}:${update.pieceVersions.media}`;
+}

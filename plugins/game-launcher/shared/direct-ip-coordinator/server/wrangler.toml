@@ -1,0 +1,39 @@
+# A self-hostable deployment of the coordinator: `pnpm dev` runs it locally,
+# `pnpm deploy` puts it on your Cloudflare account. A deployment with its own
+# environments and secrets can keep its own wrangler.toml whose main
+# re-exports this package (see src/index.ts).
+name = "direct-ip-game-coordinator"
+main = "src/index.ts"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+# One RendezvousRoom per relay room, alive only while its players negotiate.
+[[durable_objects.bindings]]
+name = "RENDEZVOUS_ROOM"
+class_name = "RendezvousRoom"
+
+[[migrations]]
+tag = "v1"
+new_classes = ["RendezvousRoom"]
+
+[vars]
+ENVIRONMENT = "development"
+# Comma-separated STUN servers, for the peer-to-peer WebRTC tunnel (players
+# neither of whom can host) and the join-time network check. Keep two or more
+# so the check can spot a symmetric NAT. A TURN relay (for networks STUN can't
+# get through) would go here too.
+ICE_SERVERS = "stun:stun.cloudflare.com:3478,stun:stun.l.google.com:19302"
+
+# Secrets (`wrangler secret put`, or .dev.vars locally):
+#   COORDINATOR_API_KEY (required; 64 hex chars - `openssl rand -hex 32` -
+#     when ENVIRONMENT = "production", otherwise any string with a warning;
+#     see core/utils/README.md "Symmetric signing keys")
+#     - the api key shared with the matchmaker that delegates to this
+#       coordinator. In each create-room call the matchmaker names this
+#       worker's /webhook/room-complete and /webhook/room-failure URLs and a
+#       per-room key derived from this one (ROOM_WEBHOOK_KEY); relay-server
+#       signs the webhooks with that, and never sees this key itself.
+#   COORDINATOR_SIGNING_KEY (optional)
+#     - SIGNATURE.ASYMMETRIC private key (hex) that signs /network-check
+#       results, so a matchmaker can trust "this player can host". Unset,
+#       results go out unsigned.

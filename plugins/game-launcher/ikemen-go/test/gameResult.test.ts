@@ -29,13 +29,13 @@ describe("resolveGameEndedResult", () => {
   it("maps WinSide 0 to the sorted-order first playerId", async () => {
     const args = argsFor(["zed", "amy"]);
     const result = await resolveGameEndedResult(join(DOCS_DIR, "abc123-host.host-win.txt"), args);
-    expect(result?.winners).toEqual(["amy"]);
+    expect(result).toEqual({ kind: "winners", value: { winners: ["amy"] } });
   });
 
   it("maps WinSide 1 to the sorted-order second playerId", async () => {
     const args = argsFor(["zed", "amy"]);
     const result = await resolveGameEndedResult(join(DOCS_DIR, "abc123-host.client-win.txt"), args);
-    expect(result?.winners).toEqual(["zed"]);
+    expect(result).toEqual({ kind: "winners", value: { winners: ["zed"] } });
   });
 
   it("reports no result when a player left early (WinSide -1)", async () => {

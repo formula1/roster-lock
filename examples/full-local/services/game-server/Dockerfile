@@ -19,6 +19,7 @@ WORKDIR /app
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY core/types/package.json core/types/
 COPY core/utils/package.json core/utils/
+COPY core/room-utils/package.json core/room-utils/
 COPY examples/full-local/services/game-server/package.json examples/full-local/services/game-server/
 
 RUN pnpm install --filter @roster-lock/game-server-example... --frozen-lockfile --ignore-scripts
@@ -26,6 +27,7 @@ RUN pnpm install --filter @roster-lock/game-server-example... --frozen-lockfile 
 # Copy source code
 COPY core/types/ core/types/
 COPY core/utils/ core/utils/
+COPY core/room-utils/ core/room-utils/
 COPY examples/full-local/services/game-server/ examples/full-local/services/game-server/
 
 # Build @roster-lock/utils and the service itself, in dependency order

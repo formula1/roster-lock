@@ -13,7 +13,7 @@ import { dockerComposeUp, dockerComposeDown, setupServers } from "../../integrat
 import { ROSTER_LOCK_PATH } from "../../integration/src/constants";
 import { requiredPickCounts } from "../src/lib/roster";
 import { buildMatchAgent, startPlayerMatchAgent } from "../src/lib/matchAgentProcess";
-import { startViteServer, MATCH_AGENT_CLIENT_PORT } from "../src/lib/viteServers";
+import { startViteServer, MATCH_AGENT_CLIENT_PORT, seedMatchmakerUrl } from "../src/lib/viteServers";
 
 const IKEMEN_BINARY_LOCATION = process.env.IKEMEN_BINARY_LOCATION;
 const MATCH_AGENT_PORT = 58820;
@@ -58,6 +58,7 @@ test("view the selection board's portraits in the real match-agent-client UI", a
   const context = await browser.newContext();
   const page = await context.newPage();
 
+  await seedMatchmakerUrl(page);
   await page.goto(MATCH_AGENT_CLIENT_URL);
   // See mugen.spec.ts's connectAndLogin for why there's no /connect URL to
   // wait for and no "Connected."/join-settings stop anymore - App.tsx's

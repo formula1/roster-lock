@@ -35,7 +35,7 @@ services:
   relay-room:
     build:
       context: ../..
-      dockerfile: core/relay-server/Dockerfile
+      dockerfile: core/relay-server/cloudflare/Dockerfile
     ports:
       - "7343:80"  # Main server port
     environment:
@@ -70,6 +70,10 @@ services:
     env_file:
       - ./services/env-vars/internal-urls.env
       - ./services/env-vars/match-maker.env
+      # COORDINATOR_API_KEY - the api key this matchmaker shares with
+      # game-coordinator; the relay gets per-room keys derived from it (see
+      # matchmaking/src/queue.ts).
+      - ./services/env-vars/game-coordinator.env
     networks:
       - match-lock-network
     depends_on:

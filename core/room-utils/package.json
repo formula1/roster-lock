@@ -1,0 +1,37 @@
+{
+  "name": "@roster-lock/room-utils",
+  "version": "0.1.0",
+  "description": "Shared protocol helpers for the communication between a matchmaker, the relay room and a game coordinator",
+  "keywords": [
+    "roster-lock",
+    "relay",
+    "matchmaker",
+    "game-coordinator"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/formula1/roster-lock.git",
+    "directory": "core/room-utils"
+  },
+  "license": "JSON",
+  "author": "Sam Tobia",
+  "type": "commonjs",
+  "main": "dist/index.js",
+  "types": "src/index.ts",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "rimraf ./dist && tsc",
+    "prepare": "pnpm run build",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "rimraf": "^6.1.3",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.5"
+  },
+  "dependencies": {
+    "@roster-lock/utils": "workspace:*"
+  }
+}

@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { PluginManager } from "../src/PluginHandler";
+import { PluginManager, isConnectionSetupError } from "../src/PluginHandler";
 
 // Same hand-rolled-fixture approach as piece-selection-sort.test.ts (see its
 // own comment on why: plugin-management only ever reads plugins.json +
@@ -34,9 +34,24 @@ const fs = require("fs");
 const path = require("path");
 module.exports.default = {
   name: "fake-launcher",
-  publicInfo: { title: "Fake Launcher", description: "For GameLauncher's own binary-tracking tests" },
-  supportedConnectionModes: ["internal"],
-  supportedPlatforms: [{ platform: "linux", arch: "x64" }],
+  publicInfo: {
+    title: "Fake Launcher", description: "For GameLauncher's own binary-tracking tests",
+    supportedPlatforms: [{ platform: "linux", arch: "x64" }],
+  },
+  supportedConnectionModes: {
+    fake: { title: "Fake", description: "", userArgs: {}, defaultArgs: {} },
+    // Echoes what testConnection was given, so a test can see the stored
+    // userArgs were layered over defaultArgs.
+    echo: {
+      title: "Echo", description: "",
+      userArgs: { type: "object", properties: { port: { type: "integer" }, name: { type: "string" } } },
+      defaultArgs: { port: 1, name: "default" },
+      testConnection: async (config) => ({ url: config.url, userArgs: config.userArgs }),
+    },
+  },
+  async canSupport(target) {
+    return target.platform === "linux" ? { supported: true } : { supported: false, reason: "linux only" };
+  },
   engineSha: "test-sha",
   gameConfigSchema: {},
   localConfigSchema: {},
@@ -139,10 +154,55 @@ describe("GameLauncher binary management (getBinary/listBinaries/removeBinary)",
   // recording binary usage) off the same absolute path listBinaries
   // reports, rather than whatever raw (possibly relative) form happens to
   // be stored - see start.ts's startGameLauncher for why this matters.
+  it("canSupport passes the plugin's answer through, reason and all", async () => {
+    const { gameLauncher } = await setup();
+    expect(await gameLauncher.canSupport("fake-launcher", { platform: "linux", arch: "x64" })).toEqual({ supported: true });
+    expect(await gameLauncher.canSupport("fake-launcher", { platform: "win32", arch: "x64" }))
+      .toEqual({ supported: false, reason: "linux only" });
+  });
+
   it("resolveBinaryLocation joins a relative path against pluginDir, and passes an absolute one through unchanged", async () => {
     const { pluginDir, gameLauncher } = await setup();
     expect(gameLauncher.resolveBinaryLocation(join("data", "fake-launcher", "binaries", "v1")))
       .toBe(join(pluginDir, "data", "fake-launcher", "binaries", "v1"));
     expect(gameLauncher.resolveBinaryLocation("/opt/ikemen/Ikemen_GO")).toBe("/opt/ikemen/Ikemen_GO");
+  });
+});
+
+describe("GameLauncher.testConnection", () => {
+  const cleanups: Array<() => Promise<void> | void> = [];
+  afterEach(async () => {
+    while (cleanups.length) await cleanups.pop()!();
+  });
+
+  async function setup(){
+    const pluginDir = await mkdtemp(join(tmpdir(), "game-launcher-test-connection-"));
+    cleanups.push(() => rm(pluginDir, { recursive: true, force: true }));
+    await writeFixturePlugin(pluginDir, "fake-launcher", FAKE_PLUGIN_SOURCE);
+    const pluginManager = await PluginManager.create(pluginDir);
+    return pluginManager.gameLauncher;
+  }
+
+  it("runs the mode's testConnection with stored userArgs over defaultArgs, returning its result untouched", async () => {
+    const gameLauncher = await setup();
+    await gameLauncher.setLocalSettings("fake-launcher", { connectionArgs: { echo: { port: 7001 } } });
+    expect(await gameLauncher.testConnection("fake-launcher", { type: "echo", url: "http://coordinator.test/" }))
+      .toEqual({ tested: true, result: { url: "http://coordinator.test/", userArgs: { port: 7001, name: "default" } } });
+  });
+
+  it("reports tested: false for a mode with no testConnection", async () => {
+    const gameLauncher = await setup();
+    expect(await gameLauncher.testConnection("fake-launcher", { type: "fake", url: "http://coordinator.test/" }))
+      .toEqual({ tested: false });
+  });
+
+  it("throws a ConnectionSetupError for a coordinator the plugin doesn't support, or invalid stored settings", async () => {
+    const gameLauncher = await setup();
+    const unsupported = await gameLauncher.testConnection("fake-launcher", { type: "nope", url: "http://x.test/" }).catch((e) => e);
+    expect(isConnectionSetupError(unsupported)).toBe(true);
+
+    await gameLauncher.setLocalSettings("fake-launcher", { connectionArgs: { echo: { port: "not a number" } } });
+    const invalid = await gameLauncher.testConnection("fake-launcher", { type: "echo", url: "http://x.test/" }).catch((e) => e);
+    expect(isConnectionSetupError(invalid)).toBe(true);
   });
 });
