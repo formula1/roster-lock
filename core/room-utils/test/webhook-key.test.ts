@@ -63,12 +63,19 @@ describe("ROOM_WEBHOOK_KEY", () => {
     expect(await ROOM_WEBHOOK_KEY.verifyWebhook(API_KEY, body, await relaySignedBody(roomKey, body))).toBe(false);
   });
 
-  it("rejects an api key that isn't 32-byte hex", async () => {
-    const scope = { nonce: "n1", rosterConfigHash: "h1", machines: MACHINES };
-    for(const bad of ["", "abc", API_KEY.slice(0, 62), API_KEY + "00", "z".repeat(64)]){
-      await expect(ROOM_WEBHOOK_KEY.derive(bad as typeof API_KEY, scope)).rejects.toThrow(/apiKey/);
-    }
-    const body = { roomId: "r1", webhookKeyNonce: "n1", rosterConfigHash: "h1", machines: MACHINES, timestamp: 1 };
-    await expect(ROOM_WEBHOOK_KEY.verifyWebhook("abc" as typeof API_KEY, body, "00")).rejects.toThrow(/apiKey/);
+  it("derives a 64-hex room key from a non-hex development api key, and verifies with it", async () => {
+    const devKey = "not so secret" as typeof API_KEY;
+    const nonce = "n1";
+    const roomKey = await ROOM_WEBHOOK_KEY.derive(devKey, { nonce, rosterConfigHash: "h1", machines: MACHINES });
+    expect(roomKey).toMatch(/^[0-9a-f]{64}$/);
+    const body = { roomId: "r1", webhookKeyNonce: nonce, rosterConfigHash: "h1", machines: MACHINES, timestamp: 1 };
+    const signature = await relaySignedBody(roomKey, body);
+    expect(await ROOM_WEBHOOK_KEY.verifyWebhook(devKey, body, signature)).toBe(true);
+    expect(await ROOM_WEBHOOK_KEY.verifyWebhook("not so secret!" as typeof API_KEY, body, signature)).toBe(false);
+  });
+
+  it("refuses an empty api key", async () => {
+    await expect(ROOM_WEBHOOK_KEY.derive("" as typeof API_KEY, { nonce: "n1", rosterConfigHash: "h1", machines: MACHINES }))
+      .rejects.toThrow(/empty/);
   });
 });
