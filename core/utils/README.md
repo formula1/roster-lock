@@ -5,22 +5,37 @@ string/hex conversion, canonical JSON, data structures.
 
 ## Symmetric signing keys
 
-`SIGNATURE.SYMMETRIC` (HMAC-SHA256) takes a `SymmetricSignatureKey`: **32
-bytes written as 64 hex characters**, which is what `SIGNATURE.SYMMETRIC.generateKey()`
-produces. Generate one from a shell with:
+`SIGNATURE.SYMMETRIC` (HMAC-SHA256) takes a `SymmetricSignatureKey`. In
+production that's **32 bytes written as 64 hex characters**, which is what
+`SIGNATURE.SYMMETRIC.generateKey()` produces. Generate one from a shell with:
 
 ```sh
 openssl rand -hex 32
 ```
 
-A key is hex-decoded before use, so it has to be hex. A string like `my-secret`
-or a passphrase would decode to mostly zero bytes - a key far weaker than it
-looks - so `createSignature`/`verifySignature` throw on any key that isn't 64
-hex characters instead of signing with it. Upper- or lower-case hex both
-work. Use `SIGNATURE.SYMMETRIC.isKey` / `assertKey` (or
-`isSymmetricSignatureKey` / `assertSymmetricSignatureKey`) to check a key
-where it's loaded, so a bad config fails at startup rather than on the
-first request.
+How the signer reads a key:
+
+- **64 hex characters** (either case): hex-decoded to 32 bytes.
+- **Any other non-empty string**, such as `not so secret`: used as its UTF-8
+  bytes. HMAC accepts a key of any length, so this signs and verifies
+  correctly. It's only as strong as the string, which is fine for
+  development.
+- **Empty**: throws.
+
+Where a service loads a key from env or config, it calls
+`SIGNATURE.SYMMETRIC.checkKey(value, { name, production })`
+(`checkSymmetricSignatureKey`):
+
+- missing or empty: throws.
+- not 64 hex characters, `production: true`: throws.
+- not 64 hex characters, `production: false`: warns once per `name`, then
+  returns the key as-is.
+
+The services in this repo pass `production: process.env.NODE_ENV ===
+"production"` (Node) or `env.ENVIRONMENT === "production"` (Cloudflare
+Workers). Node services call it at startup. Workers only get `env` per
+request, so they call it from a middleware on the first request each
+isolate serves, before routing.
 
 ### Environment variables that hold one
 
