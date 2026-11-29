@@ -62,4 +62,13 @@ describe("ROOM_WEBHOOK_KEY", () => {
     const body = { roomId: "r1", webhookKeyNonce: "n1", rosterConfigHash: "h1", machines: MACHINES, timestamp: 1 };
     expect(await ROOM_WEBHOOK_KEY.verifyWebhook(API_KEY, body, await relaySignedBody(roomKey, body))).toBe(false);
   });
+
+  it("rejects an api key that isn't 32-byte hex", async () => {
+    const scope = { nonce: "n1", rosterConfigHash: "h1", machines: MACHINES };
+    for(const bad of ["", "abc", API_KEY.slice(0, 62), API_KEY + "00", "z".repeat(64)]){
+      await expect(ROOM_WEBHOOK_KEY.derive(bad as typeof API_KEY, scope)).rejects.toThrow(/apiKey/);
+    }
+    const body = { roomId: "r1", webhookKeyNonce: "n1", rosterConfigHash: "h1", machines: MACHINES, timestamp: 1 };
+    await expect(ROOM_WEBHOOK_KEY.verifyWebhook("abc" as typeof API_KEY, body, "00")).rejects.toThrow(/apiKey/);
+  });
 });

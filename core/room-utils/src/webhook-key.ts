@@ -1,5 +1,5 @@
 import {
-  SymmetricSignatureKey, canonicalJSONStringify, uint8ArrayToHex,
+  SymmetricSignatureKey, canonicalJSONStringify, uint8ArrayToHex, assertSymmetricSignatureKey,
   createSymmetricMessageSignature, verifySymmetricMessageSignature,
 } from "@roster-lock/utils";
 
@@ -36,6 +36,11 @@ export function generateRoomWebhookKeyNonce(): string {
 export async function deriveRoomWebhookKey(
   apiKey: SymmetricSignatureKey, scope: RoomWebhookKeyScope,
 ): Promise<SymmetricSignatureKey> {
+  // Both derive (matchmaker) and verifyWebhook (coordinator) land here. A
+  // malformed api key would still yield a well-formed 64-hex room key, so the
+  // relay would accept it and the mismatch would only surface as webhooks
+  // failing verification - fail loudly here instead.
+  assertSymmetricSignatureKey(apiKey, "apiKey");
   const machines = scope.machines
     .map(({ machineId, publicKey }) => ({ machineId, publicKey }))
     .sort((a, b) => (a.machineId < b.machineId ? -1 : a.machineId > b.machineId ? 1 : 0));
