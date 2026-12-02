@@ -1,7 +1,9 @@
 # Direct-IP Coordinator Dockerfile
 # Runs @roster-lock/direct-ip-coordinator-server (a Cloudflare Worker) locally
-# with `wrangler dev`, the same way titled-room's Dockerfile runs titled-room -
-# real Durable Objects and outbound TCP probes, under workerd.
+# with `wrangler dev` - real Durable Objects and outbound TCP probes, under
+# workerd. Used by examples/mugen's docker-compose and by deployments that
+# build it straight from GitHub (e.g. the website's local stack:
+# `context: https://github.com/formula1/roster-lock.git#main`).
 #
 # Build context must be the repo root: the server depends on the local
 # @roster-lock/utils and @roster-lock/direct-ip-coordinator-types workspace
@@ -23,24 +25,24 @@ COPY core/utils/src/ core/utils/src/
 # ROOM_WEBHOOK_KEY (webhook verification)
 COPY core/room-utils/package.json core/room-utils/tsconfig.json core/room-utils/
 COPY core/room-utils/src/ core/room-utils/src/
-COPY plugins/game-launcher/shared/direct-ip-coordinator/types/package.json plugins/game-launcher/shared/direct-ip-coordinator/types/tsconfig.json plugins/game-launcher/shared/direct-ip-coordinator/types/
-COPY plugins/game-launcher/shared/direct-ip-coordinator/types/src/ plugins/game-launcher/shared/direct-ip-coordinator/types/src/
-COPY plugins/game-launcher/shared/direct-ip-coordinator/server/package.json plugins/game-launcher/shared/direct-ip-coordinator/server/
+COPY services/direct-ip-coordinator/types/package.json services/direct-ip-coordinator/types/tsconfig.json services/direct-ip-coordinator/types/
+COPY services/direct-ip-coordinator/types/src/ services/direct-ip-coordinator/types/src/
+COPY services/direct-ip-coordinator/server/package.json services/direct-ip-coordinator/server/
 
 RUN pnpm install --filter @roster-lock/direct-ip-coordinator-server... --frozen-lockfile
 
-COPY plugins/game-launcher/shared/direct-ip-coordinator/server/ plugins/game-launcher/shared/direct-ip-coordinator/server/
+COPY services/direct-ip-coordinator/server/ services/direct-ip-coordinator/server/
 
-WORKDIR /app/plugins/game-launcher/shared/direct-ip-coordinator/server
+WORKDIR /app/services/direct-ip-coordinator/server
 
 EXPOSE 80
 
 # wrangler dev never reads plain process.env, so the vars a deployment sets
 # (docker-compose `env_file:`) are written to `.dev.vars`, wrangler dev's
 # local secrets file:
-#   COORDINATOR_API_KEY - the api key shared with titled-room; relay-room
-#     signs this coordinator's webhooks with per-room keys titled-room
-#     derives from it (relay-room never sees it); 64 hex chars
+#   COORDINATOR_API_KEY - the api key shared with the matchmaker; the relay
+#     signs this coordinator's webhooks with per-room keys the matchmaker
+#     derives from it (the relay never sees it); 64 hex chars
 #   COORDINATOR_SIGNING_KEY (optional) - signs /network-check results
 #   ICE_SERVERS (optional) - overrides wrangler.toml's STUN servers
 # (`true` ends the list so an unset optional var doesn't fail the group.)

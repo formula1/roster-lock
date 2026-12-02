@@ -25,7 +25,6 @@ packages:
   - 'plugins/download/shared'
   - 'plugins/piece-selection-sort/*'
   - 'plugins/game-launcher/*'
-  - 'plugins/game-launcher/shared/*'
-  - 'plugins/game-launcher/shared/direct-ip-coordinator/*'
+  - 'services/direct-ip-coordinator/*'
   - 'plugins/untrusted/config/*'
   - 'plugins/untrusted/script/*'

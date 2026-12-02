@@ -7,7 +7,7 @@ import type { AnySchema, JSONSchemaType } from "ajv";
 
 // Which coordinator connects the players' machines - e.g. "direct-ip"
 // (@roster-lock/direct-ip-coordinator). A string, not a closed union: new
-// coordinators live in plugins/game-launcher/shared, and a game launcher
+// coordinators live in services/ (e.g. services/direct-ip-coordinator), and a game launcher
 // lists the ones it supports (GameLauncherPlugin.supportedConnectionModes).
 export type CoordinatorType = string;
 
@@ -224,7 +224,7 @@ export type GameLauncherPlugin<T> = {
   },
   // The coordinators this plugin's startGame can connect players through, by
   // CoordinatorType - usually imported from the coordinator's own package
-  // (plugins/game-launcher/shared). Only list one startGame genuinely
+  // (e.g. services/direct-ip-coordinator). Only list one startGame genuinely
   // handles: a matchmaker refuses a match whose coordinator isn't here.
   supportedConnectionModes: Record<CoordinatorType, ConnectionModeOption>,
   // Identifies which RosterLockEngineConfig["pieceDefinitions"] shape this

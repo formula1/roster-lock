@@ -42,10 +42,10 @@ COPY core/room-utils/src/ core/room-utils/src/
 # (plus its protocol types) its startGame connects through.
 COPY plugins/download/archive/zip/package.json plugins/download/archive/zip/tsconfig.json plugins/download/archive/zip/
 COPY plugins/download/archive/zip/src/ plugins/download/archive/zip/src/
-COPY plugins/game-launcher/shared/direct-ip-coordinator/types/package.json plugins/game-launcher/shared/direct-ip-coordinator/types/tsconfig.json plugins/game-launcher/shared/direct-ip-coordinator/types/
-COPY plugins/game-launcher/shared/direct-ip-coordinator/types/src/ plugins/game-launcher/shared/direct-ip-coordinator/types/src/
-COPY plugins/game-launcher/shared/direct-ip-coordinator/client/package.json plugins/game-launcher/shared/direct-ip-coordinator/client/tsconfig.json plugins/game-launcher/shared/direct-ip-coordinator/client/
-COPY plugins/game-launcher/shared/direct-ip-coordinator/client/src/ plugins/game-launcher/shared/direct-ip-coordinator/client/src/
+COPY services/direct-ip-coordinator/types/package.json services/direct-ip-coordinator/types/tsconfig.json services/direct-ip-coordinator/types/
+COPY services/direct-ip-coordinator/types/src/ services/direct-ip-coordinator/types/src/
+COPY services/direct-ip-coordinator/client/package.json services/direct-ip-coordinator/client/tsconfig.json services/direct-ip-coordinator/client/
+COPY services/direct-ip-coordinator/client/src/ services/direct-ip-coordinator/client/src/
 COPY plugins/game-launcher/ikemen-go/package.json plugins/game-launcher/ikemen-go/tsconfig.json plugins/game-launcher/ikemen-go/
 COPY plugins/game-launcher/ikemen-go/src/ plugins/game-launcher/ikemen-go/src/
 COPY examples/mugen/services/titled-room/package.json examples/mugen/services/titled-room/

@@ -1,26 +1,26 @@
 # Lets make it public
-plugins/game-launcher/shared/direct-ip-coordinator/client/package.json:3
+services/direct-ip-coordinator/client/package.json:3
 Since the server will be public we might as well just make the client public as well.
 
 
 # Upgrade should fail if doesn't exist
-plugins/game-launcher/shared/direct-ip-coordinator/server/src/RendezvousRoom.ts:168
+services/direct-ip-coordinator/server/src/RendezvousRoom.ts:168
 Here we are accepting peer even if the room wasn't successfully created and is no longer open.
 
 
 # Should delete room after completion
-plugins/game-launcher/shared/direct-ip-coordinator/server/src/RendezvousRoom.ts:428
+services/direct-ip-coordinator/server/src/RendezvousRoom.ts:428
 After `answerDelivered` we should note the answer has completed
 Maybe when the data channel completed in the client we can consider the room completed and delete the whole thing. We want this server to be as clean as possible, minimal artifacts.
 
 
 # Should delete room if tunnel fails
-plugins/game-launcher/shared/direct-ip-coordinator/server/src/RendezvousRoom.ts:432
+services/direct-ip-coordinator/server/src/RendezvousRoom.ts:432
 If the tunnel fails we should delete the room entirely
 
 
 # Can we minimize the exports
-plugins/game-launcher/shared/direct-ip-coordinator/client/src/index.ts
+services/direct-ip-coordinator/client/src/index.ts
 If we need to import something for a test we can import directly from the file. Meanwhile for the client to be used I expect only one function needs to be exported. If the consumer wants to know types they can use `Parameters<typof fn>` or `ReturnType<Awaited<typeof fn>>`. Export constants as needed but maybe we should document them.
 
 

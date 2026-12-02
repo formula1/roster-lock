@@ -56,7 +56,7 @@ This will:
    from its own install. Both starts negotiate with direct-ip-coordinator,
    which only answers once both players have registered; on one computer it
    has them connect over localhost (see
-   `plugins/game-launcher/shared/direct-ip-coordinator`).
+   `services/direct-ip-coordinator`).
 8. **You play the round.** The script waits for both games to end and checks
    the result was recorded: both match-agents' games report the same result,
    both counted the game in their piece-selection-sort stats, and the
