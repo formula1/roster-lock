@@ -116,7 +116,7 @@ services:
   direct-ip-coordinator:
     build:
       context: ../..
-      dockerfile: examples/mugen/services/direct-ip-coordinator/Dockerfile
+      dockerfile: services/direct-ip-coordinator/server/Dockerfile
     ports:
       - "7446:80"
     env_file:

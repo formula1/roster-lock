@@ -29,7 +29,7 @@ type GameLauncherPlugin<T> = {
 }
 ```
 
-Ideally I can keep making coordinators in `plugins/game-launcher/shared` and as a game supports them we can import the coordinator and add it to the game launcher.
+Ideally I can keep making coordinators in `services/` and as a game supports them we can import the coordinator and add it to the game launcher.
 
 
 # Coordinator's `userArgs`

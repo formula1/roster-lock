@@ -1613,7 +1613,7 @@ importers:
         version: 4.1.1
       '@roster-lock/direct-ip-coordinator':
         specifier: workspace:*
-        version: link:../shared/direct-ip-coordinator/client
+        version: link:../../../services/direct-ip-coordinator/client
       '@roster-lock/dl-archive-zip':
         specifier: workspace:*
         version: link:../../download/archive/zip
@@ -1639,120 +1639,6 @@ importers:
       vitest:
         specifier: ^4.1.5
         version: 4.1.9(@types/node@25.9.4)(vite@6.4.3(@types/node@25.9.4)(terser@5.49.0)(tsx@4.22.4))
-
-  plugins/game-launcher/shared/direct-ip-coordinator/client:
-    dependencies:
-      '@roster-lock/direct-ip-coordinator-types':
-        specifier: workspace:*
-        version: link:../types
-      '@roster-lock/types':
-        specifier: workspace:*
-        version: link:../../../../../core/types
-      '@roster-lock/utils':
-        specifier: workspace:*
-        version: link:../../../../../core/utils
-      werift:
-        specifier: 0.26.0
-        version: 0.26.0
-    devDependencies:
-      '@types/node':
-        specifier: ^25.9.1
-        version: 25.9.4
-      '@types/ws':
-        specifier: ^8.18.1
-        version: 8.18.1
-      rimraf:
-        specifier: ^6.1.3
-        version: 6.1.3
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: ^4.1.5
-        version: 4.1.9(@types/node@25.9.4)(vite@6.4.3(@types/node@25.9.4)(terser@5.49.0)(tsx@4.22.4))
-      ws:
-        specifier: ^8.19.0
-        version: 8.21.3(bufferutil@4.1.0)(utf-8-validate@6.0.6)
-
-  plugins/game-launcher/shared/direct-ip-coordinator/server:
-    dependencies:
-      '@roster-lock/direct-ip-coordinator-types':
-        specifier: workspace:*
-        version: link:../types
-      '@roster-lock/room-utils':
-        specifier: workspace:*
-        version: link:../../../../../core/room-utils
-      '@roster-lock/utils':
-        specifier: workspace:*
-        version: link:../../../../../core/utils
-      hono:
-        specifier: ^4.11.3
-        version: 4.12.27
-      zod:
-        specifier: ^4.3.5
-        version: 4.4.3
-    devDependencies:
-      '@cloudflare/workers-types':
-        specifier: ^4.20260103.0
-        version: 4.20260629.1
-      '@types/node':
-        specifier: ^22.14.1
-        version: 22.20.0
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: ^4.1.5
-        version: 4.1.9(@types/node@22.20.0)(vite@6.4.3(@types/node@22.20.0)(terser@5.49.0)(tsx@4.22.4))
-      wrangler:
-        specifier: ^4.110.0
-        version: 4.110.0(@cloudflare/workers-types@4.20260629.1)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
-
-  plugins/game-launcher/shared/direct-ip-coordinator/tests:
-    dependencies:
-      '@roster-lock/room-utils':
-        specifier: workspace:*
-        version: link:../../../../../core/room-utils
-    devDependencies:
-      '@roster-lock/direct-ip-coordinator':
-        specifier: workspace:*
-        version: link:../client
-      '@roster-lock/direct-ip-coordinator-server':
-        specifier: workspace:*
-        version: link:../server
-      '@roster-lock/direct-ip-coordinator-types':
-        specifier: workspace:*
-        version: link:../types
-      '@roster-lock/utils':
-        specifier: workspace:*
-        version: link:../../../../../core/utils
-      '@types/node':
-        specifier: ^25.9.1
-        version: 25.9.4
-      '@types/ws':
-        specifier: ^8.18.1
-        version: 8.18.1
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: ^4.1.5
-        version: 4.1.9(@types/node@25.9.4)(vite@6.4.3(@types/node@25.9.4)(terser@5.49.0)(tsx@4.22.4))
-      wrangler:
-        specifier: ^4.110.0
-        version: 4.110.0(@cloudflare/workers-types@4.20260629.1)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
-      ws:
-        specifier: ^8.19.0
-        version: 8.21.3(bufferutil@4.1.0)(utf-8-validate@6.0.6)
-
-  plugins/game-launcher/shared/direct-ip-coordinator/types:
-    devDependencies:
-      rimraf:
-        specifier: ^6.1.3
-        version: 6.1.3
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
 
   plugins/piece-selection-sort/highest-winrate-locally:
     devDependencies:
@@ -1937,6 +1823,120 @@ importers:
       vitest:
         specifier: ^4.1.5
         version: 4.1.9(@types/node@25.9.4)(vite@6.4.3(@types/node@25.9.4)(terser@5.49.0)(tsx@4.22.4))
+
+  services/direct-ip-coordinator/client:
+    dependencies:
+      '@roster-lock/direct-ip-coordinator-types':
+        specifier: workspace:*
+        version: link:../types
+      '@roster-lock/types':
+        specifier: workspace:*
+        version: link:../../../core/types
+      '@roster-lock/utils':
+        specifier: workspace:*
+        version: link:../../../core/utils
+      werift:
+        specifier: 0.26.0
+        version: 0.26.0
+    devDependencies:
+      '@types/node':
+        specifier: ^25.9.1
+        version: 25.9.4
+      '@types/ws':
+        specifier: ^8.18.1
+        version: 8.18.1
+      rimraf:
+        specifier: ^6.1.3
+        version: 6.1.3
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^4.1.5
+        version: 4.1.9(@types/node@25.9.4)(vite@6.4.3(@types/node@25.9.4)(terser@5.49.0)(tsx@4.22.4))
+      ws:
+        specifier: ^8.19.0
+        version: 8.21.3(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+
+  services/direct-ip-coordinator/server:
+    dependencies:
+      '@roster-lock/direct-ip-coordinator-types':
+        specifier: workspace:*
+        version: link:../types
+      '@roster-lock/room-utils':
+        specifier: workspace:*
+        version: link:../../../core/room-utils
+      '@roster-lock/utils':
+        specifier: workspace:*
+        version: link:../../../core/utils
+      hono:
+        specifier: ^4.11.3
+        version: 4.12.27
+      zod:
+        specifier: ^4.3.5
+        version: 4.4.3
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: ^4.20260103.0
+        version: 4.20260629.1
+      '@types/node':
+        specifier: ^22.14.1
+        version: 22.20.0
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^4.1.5
+        version: 4.1.9(@types/node@22.20.0)(vite@6.4.3(@types/node@22.20.0)(terser@5.49.0)(tsx@4.22.4))
+      wrangler:
+        specifier: ^4.110.0
+        version: 4.110.0(@cloudflare/workers-types@4.20260629.1)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+
+  services/direct-ip-coordinator/tests:
+    dependencies:
+      '@roster-lock/room-utils':
+        specifier: workspace:*
+        version: link:../../../core/room-utils
+    devDependencies:
+      '@roster-lock/direct-ip-coordinator':
+        specifier: workspace:*
+        version: link:../client
+      '@roster-lock/direct-ip-coordinator-server':
+        specifier: workspace:*
+        version: link:../server
+      '@roster-lock/direct-ip-coordinator-types':
+        specifier: workspace:*
+        version: link:../types
+      '@roster-lock/utils':
+        specifier: workspace:*
+        version: link:../../../core/utils
+      '@types/node':
+        specifier: ^25.9.1
+        version: 25.9.4
+      '@types/ws':
+        specifier: ^8.18.1
+        version: 8.18.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^4.1.5
+        version: 4.1.9(@types/node@25.9.4)(vite@6.4.3(@types/node@25.9.4)(terser@5.49.0)(tsx@4.22.4))
+      wrangler:
+        specifier: ^4.110.0
+        version: 4.110.0(@cloudflare/workers-types@4.20260629.1)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+      ws:
+        specifier: ^8.19.0
+        version: 8.21.3(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+
+  services/direct-ip-coordinator/types:
+    devDependencies:
+      rimraf:
+        specifier: ^6.1.3
+        version: 6.1.3
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
 
 packages:
 
