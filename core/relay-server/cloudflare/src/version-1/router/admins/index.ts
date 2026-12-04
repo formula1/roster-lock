@@ -9,6 +9,7 @@ import {
 
 import { createJWT, validateJWT, JWTPayload } from './jwt';
 import { checkExternalAdmin, checkIssuer } from './external-auth';
+import { API_KEY_SUBJECT, matchesApiKey } from './api-key';
 import { SIGNATURE, SymmetricSignatureKey } from '@roster-lock/utils';
 
 // Set: admins are whoever the OAuth issuer reports as role "admin", and the
@@ -16,6 +17,14 @@ import { SIGNATURE, SymmetricSignatureKey } from '@roster-lock/utils';
 export function oauthIssuer(env: Env): string | undefined {
   if (!env.OAUTH_ISSUER) return undefined;
   return checkIssuer(env.OAUTH_ISSUER, { production: env.ENVIRONMENT === "production" });
+}
+
+// Same format rules as JWT_SECRET. Undefined when unset.
+export function adminApiKey(env: Env): string | undefined {
+  if (!env.ADMIN_API_KEY) return undefined;
+  return SIGNATURE.SYMMETRIC.checkKey(env.ADMIN_API_KEY, {
+    name: "ADMIN_API_KEY", production: env.ENVIRONMENT === "production",
+  });
 }
 
 // 64 hex chars (32 bytes) when ENVIRONMENT=production; anything else just
@@ -66,6 +75,15 @@ export async function requireAuth(c: any, next: () => Promise<void>) {
   if (!verdict.ok) return c.json({ error: verdict.error }, verdict.status);
   c.set('user', { sub: verdict.sub });
   await next();
+}
+
+// requireAuth, or the ADMIN_API_KEY (for the matchmaker routes).
+export async function requireAuthOrApiKey(c: any, next: () => Promise<void>) {
+  if (await matchesApiKey(adminApiKey(c.env), c.req.header('Authorization'))) {
+    c.set('user', { sub: API_KEY_SUBJECT });
+    return next();
+  }
+  return requireAuth(c, next);
 }
 
 async function requireLocalAdmin(c: any, next: () => Promise<void>) {

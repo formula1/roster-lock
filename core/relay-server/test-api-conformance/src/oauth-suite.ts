@@ -4,6 +4,7 @@ import { ConformanceTestApi } from "./suite.js";
 import { generateMachineDef, registerMatchmaker, createRoom } from "./full-protocol-client.js";
 
 const CLIENT = { clientId: "relay-admin", redirectUri: "http://localhost:5173/oauth/callback" };
+const ADMIN_API_KEY = "5e7d0c1a5e7d0c1a5e7d0c1a5e7d0c1a5e7d0c1a5e7d0c1a5e7d0c1a5e7d0c1a";
 
 // The relay with OAUTH_ISSUER set, pointed at the example OAuth server.
 // Tokens are obtained through the real code + PKCE flow, so this proves the
@@ -33,7 +34,7 @@ export function runRelayOAuthConformanceSuite(harness: RelayHarness, api: Confor
         },
         clients: { [CLIENT.clientId]: { redirectUris: [CLIENT.redirectUri] } },
       });
-      ({ baseUrl } = await harness.start({ auth: "oauth", oauthIssuer: oauth.issuer }));
+      ({ baseUrl } = await harness.start({ auth: "oauth", oauthIssuer: oauth.issuer, adminApiKey: ADMIN_API_KEY }));
     }, 60_000);
 
     afterAll(async () => {
@@ -71,6 +72,10 @@ export function runRelayOAuthConformanceSuite(harness: RelayHarness, api: Confor
       }
     });
 
+    it("accepts the admin API key on the matchmaker routes", async () => {
+      expect((await listMatchmakers(ADMIN_API_KEY)).status).toBe(200);
+    });
+
     it("401s a missing or unknown bearer token", async () => {
       expect((await listMatchmakers()).status).toBe(401);
       expect((await listMatchmakers("not-a-real-token")).status).toBe(401);
@@ -83,6 +88,8 @@ export function runRelayOAuthConformanceSuite(harness: RelayHarness, api: Confor
       const token = await login("second-admin");
       await oauth.stop();
       expect((await listMatchmakers(token)).status).toBe(503);
+      // The API key never asks the issuer.
+      expect((await listMatchmakers(ADMIN_API_KEY)).status).toBe(200);
     });
   });
 }

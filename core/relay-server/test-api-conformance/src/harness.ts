@@ -5,13 +5,17 @@
 // "local": the relay's own username/password admins (JWT_SECRET +
 // INITIAL_ADMIN_*). "oauth": admins come from an OAuth issuer (OAUTH_ISSUER)
 // and none of the local admin settings are passed.
-export type LocalAuthHarnessConfig = {
+// adminApiKey: ADMIN_API_KEY, the bearer key scripts use on the matchmaker
+// routes in either mode.
+type CommonHarnessConfig = { adminApiKey?: string };
+
+export type LocalAuthHarnessConfig = CommonHarnessConfig & {
   auth: "local";
   jwtSecret: string;
   initialAdmin: { username: string; password: string };
 };
 
-export type OAuthHarnessConfig = {
+export type OAuthHarnessConfig = CommonHarnessConfig & {
   auth: "oauth";
   oauthIssuer: string;
 };

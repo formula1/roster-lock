@@ -24,7 +24,7 @@ function enumEnv<T extends string>(name: string, allowed: readonly T[], fallback
   return value as T;
 }
 
-// OAuth 2.0 issuer (e.g. https://auth.roster-lock.com; https required in
+// OAuth 2.0 issuer (e.g. https://oauth.roster-lock.com; https required in
 // production). When set, admins are the accounts its userinfo endpoint
 // reports as role "admin", /admin isn't mounted, and JWT_SECRET /
 // INITIAL_ADMIN_* are unused.
@@ -32,6 +32,16 @@ export function getOAuthIssuer(): string | undefined {
   const issuer = process.env.OAUTH_ISSUER;
   if (!issuer) return undefined;
   return checkIssuer(issuer, { production: process.env.NODE_ENV === "production" });
+}
+
+// Optional bearer key for scripts on the matchmaker routes (see
+// router/admin/api-key.ts). Same format rules as JWT_SECRET.
+export function getAdminApiKey(): string | undefined {
+  const key = process.env.ADMIN_API_KEY;
+  if (!key) return undefined;
+  return SIGNATURE.SYMMETRIC.checkKey(key, {
+    name: "ADMIN_API_KEY", production: process.env.NODE_ENV === "production",
+  });
 }
 
 // 64 hex chars (32 bytes) in production (NODE_ENV=production); anything else

@@ -7,10 +7,14 @@ export interface Env {
   CLIENT_ASSETS: Fetcher;  // Static assets binding for serving the React client
   ENVIRONMENT: string;
 
-  // OAuth 2.0 issuer (e.g. https://auth.roster-lock.com). When set, admins
+  // OAuth 2.0 issuer (e.g. https://oauth.roster-lock.com). When set, admins
   // are the accounts its userinfo endpoint reports as role "admin", and the
   // local /admin routes, JWT_SECRET and INITIAL_ADMIN_* are unused.
   OAUTH_ISSUER?: string;
+
+  // Optional bearer key for scripts on the matchmaker routes (see
+  // admins/api-key.ts). 64 hex chars when ENVIRONMENT=production.
+  ADMIN_API_KEY?: string;
 
   JWT_SECRET: string;  // Secret for signing JWTs - checked by admins/index.ts jwtSecret
 

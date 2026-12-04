@@ -19,6 +19,7 @@ let keysChecked = false;
 app.use('*', async (c, next) => {
   if (!keysChecked) {
     if (!oauthIssuer(c.env)) jwtSecret(c.env);
+    adminApiKey(c.env);
     keysChecked = true;
   }
   await next();
@@ -30,7 +31,7 @@ app.get('/', (c) => {
 });
 
 // ============= Admin Routes =============
-import { app as adminRouter, jwtSecret, oauthIssuer } from './admins';
+import { app as adminRouter, adminApiKey, jwtSecret, oauthIssuer } from './admins';
 app.route('/admin', adminRouter);
 
 // ============= Matchmaker Routes =============

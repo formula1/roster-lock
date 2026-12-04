@@ -3,8 +3,9 @@ import { HTTPRouter, HTTPError, jsonBody, HTTPRequest, HTTPRequestHandler } from
 import { hashPassword, verifyPassword, generateTemporaryPassword } from "./password";
 import { createJWT, validateJWT, JWTPayload } from "./jwt";
 import { adminsModel } from "../../models";
-import { getJWTSecret, getInitialAdminUsername, getInitialAdminPassword, getOAuthIssuer } from "../../globals";
+import { getJWTSecret, getInitialAdminUsername, getInitialAdminPassword, getOAuthIssuer, getAdminApiKey } from "../../globals";
 import { checkExternalAdmin } from "./external-auth";
+import { API_KEY_SUBJECT, matchesApiKey } from "./api-key";
 
 export const adminRouter = new HTTPRouter();
 
@@ -62,6 +63,15 @@ export const requireAuth: HTTPRequestHandler = async (request, params, next) => 
   if (!verdict.ok) return next(new HTTPError(verdict.status, verdict.error));
   (request as HTTPRequest & { admin: { sub: string } }).admin = { sub: verdict.sub };
   next();
+};
+
+// requireAuth, or the ADMIN_API_KEY (for the matchmaker routes).
+export const requireAuthOrApiKey: HTTPRequestHandler = async (request, params, next) => {
+  if (await matchesApiKey(getAdminApiKey(), request.req.headers["authorization"])) {
+    (request as HTTPRequest & { admin: { sub: string } }).admin = { sub: API_KEY_SUBJECT };
+    return next();
+  }
+  return requireAuth(request, params, next);
 };
 
 const requireLocalAdmin: HTTPRequestHandler = async (request, params, next) => {

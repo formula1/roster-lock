@@ -35,6 +35,7 @@ export function createCloudflareHarness(): RelayHarness {
             "--var", `INITIAL_ADMIN_USERNAME:${config.initialAdmin.username}`,
             "--var", `INITIAL_ADMIN_PASSWORD:${config.initialAdmin.password}`,
           ]),
+        ...(config.adminApiKey ? ["--var", `ADMIN_API_KEY:${config.adminApiKey}`] : []),
       ],
       cwd: PACKAGE_DIR,
       env: process.env,
