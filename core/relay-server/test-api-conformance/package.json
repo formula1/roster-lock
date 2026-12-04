@@ -15,6 +15,7 @@
     "vitest": "^4.1.5"
   },
   "dependencies": {
+    "@roster-lock/example-oauth-server": "workspace:*",
     "@roster-lock/room-utils": "workspace:*",
     "@roster-lock/types": "workspace:*",
     "@roster-lock/utils": "workspace:*"

@@ -1,5 +1,5 @@
 import { DurableObjectState } from "@cloudflare/workers-types";
-import { Env } from "../types";
+import { Env } from "../../types";
 
 export type RoomType = {
   state: DurableObjectState;

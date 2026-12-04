@@ -23,6 +23,7 @@
     "dev": "wrangler dev",
     "build": "tsc --noEmit",
     "deploy": "wrangler deploy",
+    "deploy:production": "wrangler deploy --env production",
     "test": "vitest run"
   },
   "dependencies": {

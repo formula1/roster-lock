@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { Env } from '../../types';
+import { Env } from '../types';
 import {
   hashPassword,
   verifyPassword,
@@ -8,7 +8,24 @@ import {
 } from './password';
 
 import { createJWT, validateJWT, JWTPayload } from './jwt';
+import { checkExternalAdmin, checkIssuer } from './external-auth';
+import { API_KEY_SUBJECT, matchesApiKey } from './api-key';
 import { SIGNATURE, SymmetricSignatureKey } from '@roster-lock/utils';
+
+// Set: admins are whoever the OAuth issuer reports as role "admin", and the
+// local username/password routes below are disabled. Unset: local admins.
+export function oauthIssuer(env: Env): string | undefined {
+  if (!env.OAUTH_ISSUER) return undefined;
+  return checkIssuer(env.OAUTH_ISSUER, { production: env.ENVIRONMENT === "production" });
+}
+
+// Same format rules as JWT_SECRET. Undefined when unset.
+export function adminApiKey(env: Env): string | undefined {
+  if (!env.ADMIN_API_KEY) return undefined;
+  return SIGNATURE.SYMMETRIC.checkKey(env.ADMIN_API_KEY, {
+    name: "ADMIN_API_KEY", production: env.ENVIRONMENT === "production",
+  });
+}
 
 // 64 hex chars (32 bytes) when ENVIRONMENT=production; anything else just
 // warns - see @roster-lock/utils README "Symmetric signing keys".
@@ -19,9 +36,15 @@ export function jwtSecret(env: Env): SymmetricSignatureKey {
 }
 
 
-import { AdminRow } from '../../schema/types';
+import { AdminRow } from '../version-1/schema/types';
 
 export const app = new Hono<{ Bindings: Env; Variables: { user: JWTPayload } }>();
+
+// Local admin management only exists without an OAuth issuer.
+app.use('*', async (c, next) => {
+  if (oauthIssuer(c.env)) return c.json({ error: 'Not found' }, 404);
+  await next();
+});
 
 // Zod schemas
 const loginSchema = z.object({
@@ -42,8 +65,28 @@ function getPasswordExpiration(): string {
   return new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 }
 
-// Middleware: Require authenticated admin (exported for use in other routers)
+// Middleware: Require authenticated admin (exported for use in other routers).
+// With an OAuth issuer, `user` holds only the issuer's `sub`.
 export async function requireAuth(c: any, next: () => Promise<void>) {
+  const issuer = oauthIssuer(c.env);
+  if (!issuer) return requireLocalAdmin(c, next);
+
+  const verdict = await checkExternalAdmin(issuer, c.req.header('Authorization'));
+  if (!verdict.ok) return c.json({ error: verdict.error }, verdict.status);
+  c.set('user', { sub: verdict.sub });
+  await next();
+}
+
+// requireAuth, or the ADMIN_API_KEY (for the matchmaker routes).
+export async function requireAuthOrApiKey(c: any, next: () => Promise<void>) {
+  if (await matchesApiKey(adminApiKey(c.env), c.req.header('Authorization'))) {
+    c.set('user', { sub: API_KEY_SUBJECT });
+    return next();
+  }
+  return requireAuth(c, next);
+}
+
+async function requireLocalAdmin(c: any, next: () => Promise<void>) {
   const authHeader = c.req.header('Authorization');
   if (!authHeader?.startsWith('Bearer ')) {
     return c.json({ error: 'Missing or invalid Authorization header' }, 401);

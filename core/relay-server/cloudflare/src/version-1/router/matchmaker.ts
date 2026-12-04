@@ -1,12 +1,12 @@
 
 import { Hono } from 'hono';
-import { Env } from '../types';
+import { Env } from '../../types';
 
-import { requireAuth } from './admins';
+import { requireAuthOrApiKey } from '../../admin';
 
 export const app = new Hono<{ Bindings: Env }>();
 
-app.use(requireAuth)
+app.use(requireAuthOrApiKey)
 
 import { z, ZodType } from 'zod';
 const matchmakerInfoCaster: ZodType<{ name: string; publicKey: string }> = z.object({

@@ -1,6 +1,6 @@
 import type { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { SIGNATURE_SYMMETRIC } from "@roster-lock/utils";
-import { RelayHarness, RelayHarnessConfig } from "./harness.js";
+import { RelayHarness, LocalAuthHarnessConfig } from "./harness.js";
 import {
   generateMachineDef, registerMatchmaker, createRoom, connectMachineSocket,
   waitForBridgeEvent, waitForSocketClose, startFakeCoordinator,
@@ -18,11 +18,13 @@ export type ConformanceTestApi = {
   afterAll: typeof afterAll;
 };
 
-export const CONFORMANCE_CONFIG: RelayHarnessConfig = {
+export const CONFORMANCE_CONFIG: LocalAuthHarnessConfig = {
+  auth: "local",
   // A production-format SymmetricSignatureKey (64 hex chars), so the suite
   // runs without the non-production key warning. Test-only, not a real secret.
   jwtSecret: "c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1",
   initialAdmin: { username: "conformance-admin", password: "conformance-password" },
+  adminApiKey: "a91e5c0da91e5c0da91e5c0da91e5c0da91e5c0da91e5c0da91e5c0da91e5c0d",
 };
 
 // Black-box checks that only assume "this thing answers the relay HTTP
@@ -64,6 +66,14 @@ export function runRelayConformanceSuite(harness: RelayHarness, api: Conformance
       });
       expect(res.status).toBe(401);
       expect((await res.json() as { error?: unknown }).error).toBe("Invalid credentials");
+    });
+
+    it("accepts the admin API key on the matchmaker routes, not on /admin", async () => {
+      const withKey = (path: string, key = CONFORMANCE_CONFIG.adminApiKey) =>
+        fetch(`${baseUrl}/api/v1${path}`, { headers: { Authorization: `Bearer ${key}` } });
+      expect((await withKey("/matchmaker")).status).toBe(200);
+      expect((await withKey("/matchmaker", "0".repeat(64))).status).toBe(401);
+      expect((await withKey("/admin/me")).status).toBe(401);
     });
 
     it("rejects room creation with a malformed body", async () => {

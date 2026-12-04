@@ -1,5 +1,6 @@
 import { vi } from "vitest";
-import { Env, RoomCoordinator } from "../../src/version-1/types";
+import { Env } from "../../src/types";
+import { RoomCoordinator } from "../../src/version-1/types";
 
 // The relay only ever sees a room's derived webhook key (see
 // ROOM_WEBHOOK_KEY), so any 32-byte hex key stands in for one here.

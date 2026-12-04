@@ -23,9 +23,19 @@ export function createCloudflareHarness(): RelayHarness {
         "wrangler", "dev",
         "--port", String(port),
         "--persist-to", persistDir,
-        "--var", `JWT_SECRET:${config.jwtSecret}`,
-        "--var", `INITIAL_ADMIN_USERNAME:${config.initialAdmin.username}`,
-        "--var", `INITIAL_ADMIN_PASSWORD:${config.initialAdmin.password}`,
+        // Any free port - the default (9230) collides when the local and
+        // OAuth conformance files run in parallel.
+        "--inspector-port", "0",
+        // wrangler.toml's [vars] still supply a dev JWT_SECRET and
+        // INITIAL_ADMIN_* in OAuth mode; the relay ignores them then.
+        ...(config.auth === "oauth"
+          ? ["--var", `OAUTH_ISSUER:${config.oauthIssuer}`]
+          : [
+            "--var", `JWT_SECRET:${config.jwtSecret}`,
+            "--var", `INITIAL_ADMIN_USERNAME:${config.initialAdmin.username}`,
+            "--var", `INITIAL_ADMIN_PASSWORD:${config.initialAdmin.password}`,
+          ]),
+        ...(config.adminApiKey ? ["--var", `ADMIN_API_KEY:${config.adminApiKey}`] : []),
       ],
       cwd: PACKAGE_DIR,
       env: process.env,

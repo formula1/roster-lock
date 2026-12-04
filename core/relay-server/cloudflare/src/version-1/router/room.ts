@@ -1,6 +1,7 @@
 
 import { Hono } from 'hono';
-import { Env, RoomConfig } from '../types';
+import { Env } from '../../types';
+import { RoomConfig } from '../types';
 
 import { z, ZodType } from 'zod';
 import { SIGNATURE_ASYMMETRIC, createShaFromJSON } from '@roster-lock/utils';

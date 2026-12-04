@@ -1,10 +1,26 @@
 // Config the suite hands every implementation so they all get bootstrapped
 // with the same admin credentials/secrets and can be asserted against
 // identically - no adapter-specific fixtures leaking into the shared suite.
-export type RelayHarnessConfig = {
+//
+// "local": the relay's own username/password admins (JWT_SECRET +
+// INITIAL_ADMIN_*). "oauth": admins come from an OAuth issuer (OAUTH_ISSUER)
+// and none of the local admin settings are passed.
+// adminApiKey: ADMIN_API_KEY, the bearer key scripts use on the matchmaker
+// routes in either mode.
+type CommonHarnessConfig = { adminApiKey?: string };
+
+export type LocalAuthHarnessConfig = CommonHarnessConfig & {
+  auth: "local";
   jwtSecret: string;
   initialAdmin: { username: string; password: string };
 };
+
+export type OAuthHarnessConfig = CommonHarnessConfig & {
+  auth: "oauth";
+  oauthIssuer: string;
+};
+
+export type RelayHarnessConfig = LocalAuthHarnessConfig | OAuthHarnessConfig;
 
 // What every relay-server implementation (cloudflare, single-host, and any
 // future one - e.g. a redis/postgres-backed cluster node) needs to provide

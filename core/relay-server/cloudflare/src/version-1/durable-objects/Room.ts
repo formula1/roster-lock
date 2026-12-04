@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
-import { Env, RoomConfig } from '../types';
+import { Env } from '../../types';
+import { RoomConfig } from '../types';
 import { WebSocketAttachment } from './types';
 import { DurableObjectState } from '@cloudflare/workers-types';
 

@@ -1,0 +1,23 @@
+{
+  "name": "@roster-lock/example-oauth-server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Minimal OAuth 2.0 authorization server (authorization code + PKCE, userinfo, RFC 8414 metadata) with fixed test users and no real login - for testing relay-server's OAUTH_ISSUER mode and developing OAuth clients locally",
+  "keywords": ["roster-lock", "oauth", "testing"],
+  "license": "JSON",
+  "author": "Sam Tobia",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "start": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.1",
+    "tsx": "^4.19.2",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.5"
+  }
+}

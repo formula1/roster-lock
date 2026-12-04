@@ -1,14 +1,14 @@
 import { z, ZodType } from "zod";
 import { HTTPRouter, jsonBody, HTTPRequest } from "../utils/http-router";
-import { requireAuth } from "./admin";
+import { requireAuthOrApiKey } from "./admin";
 import { matchmakersModel, roomStatsModel } from "../models";
 
 export const matchmakerRouter = new HTTPRouter();
 
 // Applies to every route below, mirroring relay-server-cf's router-wide
-// `app.use(requireAuth)` - "{/*path}" (not "/") is the pattern match-agent's
+// `app.use(requireAuthOrApiKey)` - "{/*path}" (not "/") is the pattern match-agent's
 // own router-wide middleware already uses to match every path including root.
-matchmakerRouter.use("{/*path}", requireAuth);
+matchmakerRouter.use("{/*path}", requireAuthOrApiKey);
 
 function sendJSON(res: HTTPRequest["res"], statusCode: number, value: unknown) {
   res.writeHead(statusCode, { "Content-Type": "application/json" });
