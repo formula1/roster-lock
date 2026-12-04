@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import v1Router from './version-1/router';
+import apiRouter from './api-router';
 import { Env } from './types';
 import { Room } from './version-1/durable-objects/Room';
 
@@ -7,7 +7,7 @@ export { Room };
 
 const app = new Hono<{ Bindings: Env }>();
 
-app.route('/api/v1', v1Router);
+app.route('/api/v1', apiRouter);
 
 // Serve static assets (React client) for all non-API routes
 app.all('*', async (c) => {

@@ -1,13 +1,14 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { Env } from '../../types';
-import { Room } from '../durable-objects/Room';
+import { Env } from './types';
+import { app as adminRouter, adminApiKey, jwtSecret, oauthIssuer } from './admin';
+import { app as matchmakerRouter } from './version-1/router/matchmaker';
+import { app as roomRouter } from './version-1/router/room';
 
-export { Room };
-
+// Everything under /api/v1: the admin and matchmaker routes, which don't
+// depend on the room protocol, and version-1's room routes.
 const app = new Hono<{ Bindings: Env }>();
 
-// Middleware
 app.use('*', cors());
 
 // Workers have no startup hook that can see env, so check keys on the first
@@ -30,16 +31,8 @@ app.get('/', (c) => {
   return c.json({ status: 'ok', service: 'roster-lock-relay' });
 });
 
-// ============= Admin Routes =============
-import { app as adminRouter, adminApiKey, jwtSecret, oauthIssuer } from '../../admin';
 app.route('/admin', adminRouter);
-
-// ============= Matchmaker Routes =============
-import { app as matchmakerRouter } from './matchmaker';
 app.route('/matchmaker', matchmakerRouter);
-
-// ============= Room Routes =============
-import { app as roomRouter } from './room';
 app.route('/room', roomRouter);
 
 export default app;
