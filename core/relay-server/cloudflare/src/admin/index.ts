@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { Env } from '../../types';
+import { Env } from '../types';
 import {
   hashPassword,
   verifyPassword,
@@ -36,7 +36,7 @@ export function jwtSecret(env: Env): SymmetricSignatureKey {
 }
 
 
-import { AdminRow } from '../../schema/types';
+import { AdminRow } from '../version-1/schema/types';
 
 export const app = new Hono<{ Bindings: Env; Variables: { user: JWTPayload } }>();
 

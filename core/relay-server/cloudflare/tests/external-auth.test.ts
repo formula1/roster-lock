@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { checkIssuer, createExternalAdminCheck } from "../src/version-1/router/admins/external-auth";
+import { checkIssuer, createExternalAdminCheck } from "../src/admin/external-auth";
 
 const ISSUER = "https://auth.example.test";
 const METADATA = "https://auth.example.test/.well-known/oauth-authorization-server";

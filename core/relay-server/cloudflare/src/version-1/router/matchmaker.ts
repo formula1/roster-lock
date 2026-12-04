@@ -1,8 +1,8 @@
 
 import { Hono } from 'hono';
-import { Env } from '../types';
+import { Env } from '../../types';
 
-import { requireAuthOrApiKey } from './admins';
+import { requireAuthOrApiKey } from '../../admin';
 
 export const app = new Hono<{ Bindings: Env }>();
 

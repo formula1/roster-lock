@@ -4,7 +4,7 @@
 // matchmaker routes in either auth mode. It isn't an admin account, so the
 // local /admin routes don't take it.
 //
-// Kept identical to cloudflare/src/version-1/router/admins/api-key.ts.
+// Kept identical to cloudflare/src/admin/api-key.ts.
 
 /** The `sub` a request authenticated by the API key carries. */
 export const API_KEY_SUBJECT = "admin-api-key";

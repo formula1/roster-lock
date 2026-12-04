@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { Hono } from "hono";
-import { app as adminRouter, requireAuth } from "../src/version-1/router/admins";
+import { app as adminRouter, requireAuth } from "../src/admin";
 
 // OAUTH_ISSUER switches the relay to delegated admin auth: the local
 // /admin routes disappear and requireAuth asks the issuer's userinfo.

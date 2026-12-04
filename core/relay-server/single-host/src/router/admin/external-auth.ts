@@ -7,7 +7,7 @@
 // `role === "admin"` is let through - the issuer reports a banned account's
 // effective role as "banned".
 //
-// Kept identical to cloudflare/src/version-1/router/admins/external-auth.ts.
+// Kept identical to cloudflare/src/admin/external-auth.ts.
 
 export type ExternalAdminVerdict =
   | { ok: true; sub: string }

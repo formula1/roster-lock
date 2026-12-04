@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import v1Router from './version-1/router';
-import { Env } from './version-1/types';
+import { Env } from './types';
 import { Room } from './version-1/durable-objects/Room';
 
 export { Room };

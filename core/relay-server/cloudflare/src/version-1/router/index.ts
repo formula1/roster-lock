@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { Env } from '../types';
+import { Env } from '../../types';
 import { Room } from '../durable-objects/Room';
 
 export { Room };
@@ -31,7 +31,7 @@ app.get('/', (c) => {
 });
 
 // ============= Admin Routes =============
-import { app as adminRouter, adminApiKey, jwtSecret, oauthIssuer } from './admins';
+import { app as adminRouter, adminApiKey, jwtSecret, oauthIssuer } from '../../admin';
 app.route('/admin', adminRouter);
 
 // ============= Matchmaker Routes =============

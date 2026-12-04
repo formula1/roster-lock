@@ -1,5 +1,5 @@
 import { DurableObjectState } from "@cloudflare/workers-types";
-import { Env } from "../../types";
+import { Env } from "../../../types";
 import { z, ZodType } from 'zod';
 import { WebSocketAttachment } from "../types";
 import { RelayMessage } from "./types";

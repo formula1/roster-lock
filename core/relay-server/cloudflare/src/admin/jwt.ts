@@ -1,4 +1,4 @@
-import { Env } from '../../types';
+import { Env } from '../types';
 import { SIGNATURE, SymmetricSignatureKey, hexToUint8Array, uint8ArrayToHex } from "@roster-lock/utils";
 
 // JWT payload structure
