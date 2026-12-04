@@ -14,10 +14,11 @@ app.use('*', cors());
 // request each isolate serves - before routing, so a bad JWT_SECRET in
 // production fails every route, not only the admin ones that use it. A
 // failed check isn't remembered, so it fails every request until fixed.
+// With OAUTH_ISSUER set only the issuer is checked - JWT_SECRET is unused.
 let keysChecked = false;
 app.use('*', async (c, next) => {
   if (!keysChecked) {
-    jwtSecret(c.env);
+    if (!oauthIssuer(c.env)) jwtSecret(c.env);
     keysChecked = true;
   }
   await next();
@@ -29,7 +30,7 @@ app.get('/', (c) => {
 });
 
 // ============= Admin Routes =============
-import { app as adminRouter, jwtSecret } from './admins';
+import { app as adminRouter, jwtSecret, oauthIssuer } from './admins';
 app.route('/admin', adminRouter);
 
 // ============= Matchmaker Routes =============

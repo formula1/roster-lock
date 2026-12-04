@@ -49,4 +49,8 @@ database_id = "" # Fill after creating production DB
 
 [env.production.vars]
 ENVIRONMENT = "production"
+# OAUTH_ISSUER: when set (https in production), admins are the accounts the
+# issuer's userinfo endpoint reports as role "admin"; /api/v1/admin/* then
+# 404s and the JWT_SECRET / INITIAL_ADMIN_* secrets aren't needed.
+# OAUTH_ISSUER = "https://oauth.roster-lock.com"
 # ADMIN_TOKEN = "production-token-here"

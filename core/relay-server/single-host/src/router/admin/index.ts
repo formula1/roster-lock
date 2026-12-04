@@ -3,9 +3,18 @@ import { HTTPRouter, HTTPError, jsonBody, HTTPRequest, HTTPRequestHandler } from
 import { hashPassword, verifyPassword, generateTemporaryPassword } from "./password";
 import { createJWT, validateJWT, JWTPayload } from "./jwt";
 import { adminsModel } from "../../models";
-import { getJWTSecret, getInitialAdminUsername, getInitialAdminPassword } from "../../globals";
+import { getJWTSecret, getInitialAdminUsername, getInitialAdminPassword, getOAuthIssuer } from "../../globals";
+import { checkExternalAdmin } from "./external-auth";
 
 export const adminRouter = new HTTPRouter();
+
+// Local admin management only exists without an OAuth issuer. A 404 error
+// rather than leaving /admin unmounted: an unmatched GET would otherwise
+// fall through to the client SPA and answer 200 with index.html.
+adminRouter.use("{/*path}", (request, params, next) => {
+  if (getOAuthIssuer()) return next(new HTTPError(404, "Not found"));
+  next();
+});
 
 const loginSchema = z.object({
   username: z.string().min(1),
@@ -43,7 +52,19 @@ type AuthedRequest = HTTPRequest & { admin: AuthedAdmin };
 
 // Exported so the matchmaker router can reuse the same gate,
 // mirroring relay-server-cf's `import { requireAuth } from './admins'`.
+// With an OAuth issuer, `admin` holds only the issuer's `sub` (the routes
+// that read more than that are local-only - /admin 404s then).
 export const requireAuth: HTTPRequestHandler = async (request, params, next) => {
+  const issuer = getOAuthIssuer();
+  if (!issuer) return requireLocalAdmin(request, params, next);
+
+  const verdict = await checkExternalAdmin(issuer, request.req.headers["authorization"]);
+  if (!verdict.ok) return next(new HTTPError(verdict.status, verdict.error));
+  (request as HTTPRequest & { admin: { sub: string } }).admin = { sub: verdict.sub };
+  next();
+};
+
+const requireLocalAdmin: HTTPRequestHandler = async (request, params, next) => {
   const authHeader = request.req.headers["authorization"];
   if (!authHeader?.startsWith("Bearer ")) {
     return next(new HTTPError(401, "Missing or invalid Authorization header"));

@@ -700,6 +700,9 @@ importers:
 
   core/relay-server/test-api-conformance:
     dependencies:
+      '@roster-lock/example-oauth-server':
+        specifier: workspace:*
+        version: link:../../../examples/services/oauth
       '@roster-lock/room-utils':
         specifier: workspace:*
         version: link:../../room-utils

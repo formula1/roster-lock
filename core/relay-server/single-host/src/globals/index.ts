@@ -1,5 +1,6 @@
 import { join } from "path";
 import { SIGNATURE, SymmetricSignatureKey } from "@roster-lock/utils";
+import { checkIssuer } from "../router/admin/external-auth";
 
 // src/globals -> src -> single-host -> relay-server
 const RELAY_SERVER_DIR = join(__dirname, "../../..");
@@ -21,6 +22,16 @@ function enumEnv<T extends string>(name: string, allowed: readonly T[], fallback
     throw new Error(`Invalid ${name}: "${value}". Expected one of: ${allowed.join(", ")}`);
   }
   return value as T;
+}
+
+// OAuth 2.0 issuer (e.g. https://auth.roster-lock.com; https required in
+// production). When set, admins are the accounts its userinfo endpoint
+// reports as role "admin", /admin isn't mounted, and JWT_SECRET /
+// INITIAL_ADMIN_* are unused.
+export function getOAuthIssuer(): string | undefined {
+  const issuer = process.env.OAUTH_ISSUER;
+  if (!issuer) return undefined;
+  return checkIssuer(issuer, { production: process.env.NODE_ENV === "production" });
 }
 
 // 64 hex chars (32 bytes) in production (NODE_ENV=production); anything else

@@ -7,6 +7,11 @@ export interface Env {
   CLIENT_ASSETS: Fetcher;  // Static assets binding for serving the React client
   ENVIRONMENT: string;
 
+  // OAuth 2.0 issuer (e.g. https://auth.roster-lock.com). When set, admins
+  // are the accounts its userinfo endpoint reports as role "admin", and the
+  // local /admin routes, JWT_SECRET and INITIAL_ADMIN_* are unused.
+  OAUTH_ISSUER?: string;
+
   JWT_SECRET: string;  // Secret for signing JWTs - checked by admins/index.ts jwtSecret
 
   INITIAL_ADMIN_USERNAME?: string;  // Optional: initial admin username (default: 'admin')

@@ -1,4 +1,5 @@
-export type { RelayHarness, RelayHarnessConfig } from "./harness.js";
+export type { RelayHarness, RelayHarnessConfig, LocalAuthHarnessConfig, OAuthHarnessConfig } from "./harness.js";
+export { runRelayOAuthConformanceSuite } from "./oauth-suite.js";
 export { createProcessHarness } from "./process-harness.js";
 export type { ProcessHarnessOptions } from "./process-harness.js";
 export { runRelayConformanceSuite, CONFORMANCE_CONFIG } from "./suite.js";

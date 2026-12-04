@@ -1,6 +1,6 @@
 import type { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { SIGNATURE_SYMMETRIC } from "@roster-lock/utils";
-import { RelayHarness, RelayHarnessConfig } from "./harness.js";
+import { RelayHarness, LocalAuthHarnessConfig } from "./harness.js";
 import {
   generateMachineDef, registerMatchmaker, createRoom, connectMachineSocket,
   waitForBridgeEvent, waitForSocketClose, startFakeCoordinator,
@@ -18,7 +18,8 @@ export type ConformanceTestApi = {
   afterAll: typeof afterAll;
 };
 
-export const CONFORMANCE_CONFIG: RelayHarnessConfig = {
+export const CONFORMANCE_CONFIG: LocalAuthHarnessConfig = {
+  auth: "local",
   // A production-format SymmetricSignatureKey (64 hex chars), so the suite
   // runs without the non-production key warning. Test-only, not a real secret.
   jwtSecret: "c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1",
