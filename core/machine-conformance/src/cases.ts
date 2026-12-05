@@ -1,0 +1,460 @@
+// Inputs for the deterministic checks. Each one is sent to the adapter and to
+// the TS reference, and the answers must match. Cases are chosen for the
+// places a second implementation is most likely to differ (see the "Known
+// divergences" and 2.2 notes in docs/v2/room-protocol-v1.md).
+
+import type {
+  RosterLockV1Config, SelectedPiece, UserSelection, GameControlledSelections, ScriptPurposeInput,
+} from "@roster-lock/types";
+import type { JsonValue, PieceFileInput, PrngCall, UserInputs } from "./adapter-protocol.js";
+
+// ---------------------------------------------------------------- JSON values
+
+export const JSON_VALUES: Array<{ name: string, value: JsonValue }> = [
+  { name: "null", value: null },
+  { name: "booleans", value: [true, false] },
+  { name: "integers", value: [0, 1, -1, 42, 9007199254740991, -9007199254740991] },
+  { name: "empty containers", value: { a: [], b: {}, c: [{}], d: [[]] } },
+  { name: "plain string", value: "hello" },
+  { name: "escapes", value: "quote\" backslash\\ slash/ \b\f\n\r\t" },
+  { name: "control characters", value: "\u0000\u0001\u001f\u007f" },
+  { name: "line separators", value: "  " },
+  { name: "non-ASCII text", value: "héllo wörld 日本語 😀" },
+  { name: "lone surrogate", value: "\ud800" },
+  { name: "key order: ASCII", value: { b: 1, a: 2, B: 3, A: 4, "1": 5, "10": 6, "2": 7, "": 8, _: 9, "~": 10 } },
+  { name: "key order: non-ASCII", value: { "é": 1, "e": 2, "日": 3, "z": 4 } },
+  // UTF-16 code unit order puts U+1F600 (surrogates D83D DE00) before U+E000,
+  // UTF-8 byte order puts it after - the 2.2 trap for non-JS implementations.
+  { name: "key order: UTF-16 vs UTF-8", value: { "": 1, "😀": 2, "￿": 3, "퟿": 4 } },
+  { name: "nested", value: { z: { y: [3, { x: 1, w: [2, { v: null }] }] }, a: "first" } },
+  { name: "room auth message", value: { service: "room-ws", roomId: "3f1b2c1e-0000-4000-8000-000000000000", publicKey: "ab".repeat(32), timestamp: 1765000000000 } },
+];
+
+// ---------------------------------------------------------------- piece files
+
+function file(path: string, classification: PieceFileInput["classification"], content: string | Uint8Array): PieceFileInput {
+  const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
+  return { path, classification, contentBase64: Buffer.from(bytes).toString("base64") };
+}
+
+export const PIECE_FILE_SETS: Array<{ name: string, files: Array<PieceFileInput> }> = [
+  { name: "no files", files: [] },
+  { name: "one file per classification", files: [
+    file("logic.json", "logic", "{\"hp\":100}"),
+    file("sprite.png", "media", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 255])),
+    file("README.md", "doc", "# Hero"),
+  ] },
+  { name: "path normalization (./ and backslashes)", files: [
+    file("./moves\\punch.json", "logic", "punch"),
+    file("././moves/kick.json", "logic", "kick"),
+  ] },
+  { name: "path sort order", files: [
+    file("b.json", "logic", "b"), file("a.json", "logic", "a"), file("B.json", "logic", "B"),
+    file("a/b.json", "logic", "ab"), file("a.b.json", "logic", "a.b"), file("10.json", "logic", "10"), file("9.json", "logic", "9"),
+  ] },
+  { name: "non-ASCII paths (UTF-16 order)", files: [
+    file(".json", "media", "e000"), file("😀.json", "media", "emoji"), file("é.json", "media", "e-acute"),
+  ] },
+  { name: "empty file", files: [file("empty.bin", "media", "")] },
+];
+
+// ---------------------------------------------------------------- a lock
+
+export const SWORD: SelectedPiece = { id: "sword", required: {} };
+export const STAFF: SelectedPiece = { id: "staff", required: {} };
+export const HERO: SelectedPiece = { id: "hero", required: { weapon: { mandatory: [SWORD], selectable: [] } } };
+export const HERO_WITH_STAFF: SelectedPiece = { id: "hero", required: { weapon: { mandatory: [SWORD], selectable: [STAFF] } } };
+export const MAGE: SelectedPiece = { id: "mage", required: { weapon: { mandatory: [], selectable: [STAFF] } } };
+export const KNIGHT: SelectedPiece = { id: "knight", required: { weapon: { mandatory: [SWORD], selectable: [] } } };
+export const stage = (id: string): SelectedPiece => ({ id, required: {} });
+
+function rosterPiece(id: string, requiredPieces: Record<string, { expected: Array<string>, selectable: boolean }> = {}){
+  return {
+    id,
+    version: { logic: id + "-logic", media: id + "-media", docs: id + "-docs" },
+    humanInfo: { name: id, author: "conformance", url: "https://example.com/" + id },
+    downloadSources: [],
+    pathVariables: {},
+    requiredPieces,
+  };
+}
+
+export const SCRIPTS: Record<string, string> = {
+  // Every user's stage picks pooled, one drawn with the seeded RNG.
+  "merge/random-stage.lua": `
+    function main()
+      local pool = {}
+      for _, user in ipairs(users) do
+        for _, piece in ipairs(selection[user]) do table.insert(pool, piece) end
+      end
+      return { pool[math.random(#pool)] }
+    end`,
+  // Rebuilds each piece from scratch, so empty lists come back as Lua's
+  // ambiguous {} - exercises the empty-container normalization.
+  "merge/rebuild-characters.lua": `
+    function main()
+      local out = {}
+      for _, user in ipairs(users) do
+        local list = {}
+        for _, piece in ipairs(selection[user]) do
+          local weapon = piece.required.weapon
+          local mandatory = {}
+          for _, m in ipairs(weapon.mandatory) do table.insert(mandatory, { id = m.id, required = {} }) end
+          table.insert(list, { id = piece.id, required = { weapon = { mandatory = mandatory, selectable = {} } } })
+        end
+        out[user] = list
+      end
+      return out
+    end`,
+  "validate/power-limit.lua": `
+    local limits = { maxPower = 5 }
+    function main()
+      local total = 0
+      for _, piece in ipairs(selection) do
+        total = total + getPieceMeta(pieceType, piece.id).power
+      end
+      if total > limits.maxPower then return { false, "too strong: " .. total } end
+      return true
+    end`,
+  "lib/limits.lua": `return { maxPower = 5 }`,
+  "validate/no-mirror.lua": `
+    function main()
+      local seen = {}
+      for _, user in ipairs(users) do
+        for _, piece in ipairs(selection.character[user]) do
+          if seen[piece.id] then return "mirror match: " .. piece.id end
+          seen[piece.id] = true
+        end
+      end
+      return nil
+    end`,
+};
+
+export function makeLock(options: {
+  stage?: RosterLockV1Config["selection"]["piece"][string],
+  character?: RosterLockV1Config["selection"]["piece"][string],
+  globalValidation?: Array<{ src: string }>,
+} = {}): RosterLockV1Config {
+  return {
+    configIdentity: { namespace: "roster-lock", purpose: "lock", version: 1 },
+    author: "conformance",
+    title: "Machine Conformance",
+    version: "1.0.0",
+    engine: {
+      name: "conformance-engine",
+      version: "1.0.0",
+      pieceDefinitions: {
+        character: { selectionStrategy: "personal", requires: ["weapon"], pathVariables: [], assets: [] },
+        weapon: { selectionStrategy: "on demand", requires: [], pathVariables: [], assets: [] },
+        stage: { selectionStrategy: "shared", requires: [], pathVariables: [], assets: [] },
+      },
+    },
+    rosters: {
+      character: [
+        rosterPiece("hero", { weapon: { expected: ["sword"], selectable: true } }),
+        rosterPiece("mage", { weapon: { expected: [], selectable: true } }),
+        rosterPiece("knight", { weapon: { expected: ["sword"], selectable: false } }),
+      ],
+      weapon: [rosterPiece("sword"), rosterPiece("staff"), rosterPiece("bow")],
+      stage: [rosterPiece("beach"), rosterPiece("mountain"), rosterPiece("forest"), rosterPiece("cave")],
+    },
+    selection: {
+      piece: {
+        character: options.character ?? {
+          type: "normal",
+          validation: { count: 1, unique: false, banList: [], customValidation: [] },
+        },
+        weapon: { type: "unselectable" },
+        stage: options.stage ?? {
+          type: "normal",
+          validation: { count: [1, 2], unique: true, banList: ["cave"], customValidation: [] },
+          mergeAlgorithm: { src: "merge/random-stage.lua" },
+        },
+      },
+      globalValidation: options.globalValidation ?? [],
+      scriptDictionary: Object.fromEntries(Object.entries(SCRIPTS).map(([path, content]) => [path, { content }])),
+    },
+    pieceMeta: {
+      character: { schema: {}, defaultMeta: { power: 1 }, values: { hero: { power: 3 }, knight: { power: 4 } } },
+    },
+  } as RosterLockV1Config;
+}
+
+// ---------------------------------------------------------------- selections
+
+const PK_A = "a1".repeat(32);
+const PK_B = "b2".repeat(32);
+const SEED_A = "0f".repeat(16);
+const SEED_B = "f0".repeat(16);
+
+function inputs(entries: Array<[string, UserSelection, string]>): UserInputs {
+  return Object.fromEntries(entries.map(([playerId, userSelection, randomSeed]) => [playerId, { userSelection, randomSeed }]));
+}
+
+export const SELECTION_CASES: Array<{
+  name: string,
+  config: RosterLockV1Config,
+  gameControlled?: GameControlledSelections,
+  userInputs: UserInputs,
+}> = [
+  {
+    name: "two machines, personal characters, shared stage merged by script",
+    config: makeLock(),
+    userInputs: inputs([
+      [`${PK_A}:0`, { character: [HERO], stage: [stage("beach"), stage("forest")] }, SEED_A],
+      [`${PK_B}:0`, { character: [MAGE], stage: [stage("mountain")] }, SEED_B],
+    ]),
+  },
+  {
+    name: "two players on one machine share its seed",
+    config: makeLock(),
+    userInputs: inputs([
+      [`${PK_A}:0`, { character: [HERO], stage: [stage("beach")] }, SEED_A],
+      [`${PK_A}:1`, { character: [KNIGHT], stage: [stage("forest")] }, SEED_A],
+      [`${PK_B}:0`, { character: [MAGE], stage: [stage("mountain")] }, SEED_B],
+    ]),
+  },
+  {
+    name: "player ids are sorted, not taken in insertion order",
+    config: makeLock(),
+    userInputs: inputs([
+      [`${PK_B}:0`, { character: [MAGE], stage: [stage("mountain")] }, SEED_B],
+      [`${PK_A}:0`, { character: [HERO], stage: [stage("beach"), stage("forest")] }, SEED_A],
+    ]),
+  },
+  {
+    name: "optional selectable weapon",
+    config: makeLock(),
+    userInputs: inputs([
+      [`${PK_A}:0`, { character: [HERO_WITH_STAFF], stage: [stage("beach")] }, SEED_A],
+      [`${PK_B}:0`, { character: [MAGE], stage: [stage("beach")] }, SEED_B],
+    ]),
+  },
+  {
+    name: "merge script result with empty lists is normalized",
+    config: makeLock({
+      character: {
+        type: "normal",
+        validation: { count: 1, unique: false, banList: [], customValidation: [] },
+        mergeAlgorithm: { src: "merge/rebuild-characters.lua" },
+      },
+    }),
+    userInputs: inputs([
+      [`${PK_A}:0`, { character: [HERO], stage: [stage("beach")] }, SEED_A],
+      [`${PK_B}:0`, { character: [MAGE], stage: [stage("forest")] }, SEED_B],
+    ]),
+  },
+  {
+    name: "custom validation script with piece meta (passes)",
+    config: makeLock({
+      character: {
+        type: "normal",
+        validation: { count: [1, 2], unique: false, banList: [], customValidation: [{ src: "validate/power-limit.lua" }] },
+      },
+    }),
+    userInputs: inputs([
+      [`${PK_A}:0`, { character: [HERO, MAGE], stage: [stage("beach")] }, SEED_A],
+      [`${PK_B}:0`, { character: [MAGE], stage: [stage("beach")] }, SEED_B],
+    ]),
+  },
+  {
+    name: "custom validation script rejects",
+    config: makeLock({
+      character: {
+        type: "normal",
+        validation: { count: [1, 2], unique: false, banList: [], customValidation: [{ src: "validate/power-limit.lua" }] },
+      },
+    }),
+    userInputs: inputs([
+      [`${PK_A}:0`, { character: [HERO, KNIGHT], stage: [stage("beach")] }, SEED_A],
+      [`${PK_B}:0`, { character: [MAGE], stage: [stage("beach")] }, SEED_B],
+    ]),
+  },
+  {
+    name: "global validation passes",
+    config: makeLock({ globalValidation: [{ src: "validate/no-mirror.lua" }] }),
+    userInputs: inputs([
+      [`${PK_A}:0`, { character: [HERO], stage: [stage("beach")] }, SEED_A],
+      [`${PK_B}:0`, { character: [MAGE], stage: [stage("beach")] }, SEED_B],
+    ]),
+  },
+  {
+    name: "global validation rejects",
+    config: makeLock({ globalValidation: [{ src: "validate/no-mirror.lua" }] }),
+    userInputs: inputs([
+      [`${PK_A}:0`, { character: [HERO], stage: [stage("beach")] }, SEED_A],
+      [`${PK_B}:0`, { character: [HERO], stage: [stage("beach")] }, SEED_B],
+    ]),
+  },
+  {
+    name: "preselected stage",
+    config: makeLock({ stage: { type: "preselected", pieces: [stage("forest")] } }),
+    userInputs: inputs([
+      [`${PK_A}:0`, { character: [HERO] }, SEED_A],
+      [`${PK_B}:0`, { character: [MAGE] }, SEED_B],
+    ]),
+  },
+  {
+    name: "game-controlled characters and stage",
+    config: makeLock({ character: { type: "game-controlled" }, stage: { type: "game-controlled" } }),
+    gameControlled: {
+      character: { [`${PK_A}:0`]: [KNIGHT], [`${PK_B}:0`]: [MAGE] },
+      stage: [stage("mountain")],
+    },
+    userInputs: inputs([[`${PK_A}:0`, {}, SEED_A], [`${PK_B}:0`, {}, SEED_B]]),
+  },
+  {
+    name: "game-controlled missing a player",
+    config: makeLock({ character: { type: "game-controlled" } }),
+    gameControlled: { character: { [`${PK_A}:0`]: [KNIGHT] } },
+    userInputs: inputs([
+      [`${PK_A}:0`, { stage: [stage("beach")] }, SEED_A],
+      [`${PK_B}:0`, { stage: [stage("beach")] }, SEED_B],
+    ]),
+  },
+  {
+    name: "rejects a banned piece",
+    config: makeLock(),
+    userInputs: inputs([
+      [`${PK_A}:0`, { character: [HERO], stage: [stage("cave")] }, SEED_A],
+      [`${PK_B}:0`, { character: [MAGE], stage: [stage("beach")] }, SEED_B],
+    ]),
+  },
+  {
+    name: "rejects a duplicate when unique",
+    config: makeLock(),
+    userInputs: inputs([
+      [`${PK_A}:0`, { character: [HERO], stage: [stage("beach"), stage("beach")] }, SEED_A],
+      [`${PK_B}:0`, { character: [MAGE], stage: [stage("beach")] }, SEED_B],
+    ]),
+  },
+  {
+    name: "rejects the wrong count",
+    config: makeLock(),
+    userInputs: inputs([
+      [`${PK_A}:0`, { character: [HERO, MAGE], stage: [stage("beach")] }, SEED_A],
+      [`${PK_B}:0`, { character: [MAGE], stage: [stage("beach")] }, SEED_B],
+    ]),
+  },
+  {
+    name: "rejects a piece not in the roster",
+    config: makeLock(),
+    userInputs: inputs([
+      [`${PK_A}:0`, { character: [{ id: "ghost", required: { weapon: { mandatory: [], selectable: [] } } }], stage: [stage("beach")] }, SEED_A],
+      [`${PK_B}:0`, { character: [MAGE], stage: [stage("beach")] }, SEED_B],
+    ]),
+  },
+  {
+    name: "rejects a wrong mandatory requirement",
+    config: makeLock(),
+    userInputs: inputs([
+      [`${PK_A}:0`, { character: [{ id: "hero", required: { weapon: { mandatory: [STAFF], selectable: [] } } }], stage: [stage("beach")] }, SEED_A],
+      [`${PK_B}:0`, { character: [MAGE], stage: [stage("beach")] }, SEED_B],
+    ]),
+  },
+  {
+    name: "rejects a selectable weapon on a piece that doesn't allow one",
+    config: makeLock(),
+    userInputs: inputs([
+      [`${PK_A}:0`, { character: [{ id: "knight", required: { weapon: { mandatory: [SWORD], selectable: [STAFF] } } }], stage: [stage("beach")] }, SEED_A],
+      [`${PK_B}:0`, { character: [MAGE], stage: [stage("beach")] }, SEED_B],
+    ]),
+  },
+  {
+    name: "rejects a missing piece type",
+    config: makeLock(),
+    userInputs: inputs([
+      [`${PK_A}:0`, { character: [HERO] }, SEED_A],
+      [`${PK_B}:0`, { character: [MAGE], stage: [stage("beach")] }, SEED_B],
+    ]),
+  },
+];
+
+// ---------------------------------------------------------------- PRNG
+
+const PRNG_CALLS: Array<PrngCall> = [
+  ...Array.from({ length: 10 }, (): PrngCall => ({ fn: "float" })),
+  { fn: "int", min: 0, max: 10 },
+  { fn: "int", min: 1, max: 2 },
+  { fn: "int", min: 5, max: 5 },
+  { fn: "int", min: -100, max: 100 },
+  { fn: "shuffle", length: 0, offset: 0 },
+  { fn: "shuffle", length: 1, offset: 0 },
+  { fn: "shuffle", length: 10, offset: 0 },
+  { fn: "shuffle", length: 6, offset: 1 },
+  ...Array.from({ length: 5 }, (): PrngCall => ({ fn: "float" })),
+];
+
+const PRNG_PURPOSES: Array<{ name: string, purpose: ScriptPurposeInput }> = [
+  { name: "piece-user-validation", purpose: { type: "piece-user-validation", pieceType: "character", userId: `${PK_A}:0`, input: [] } },
+  { name: "piece-merge", purpose: { type: "piece-merge", pieceType: "stage", users: [`${PK_A}:0`], input: {} } },
+  { name: "global-validation", purpose: { type: "global-validation", pieceTypes: ["character", "stage"], users: [`${PK_A}:0`], input: {} } },
+];
+
+const SEED_LISTS: Array<{ name: string, seeds: Array<string> }> = [
+  { name: "no seeds", seeds: [] },
+  { name: "one seed", seeds: [SEED_A] },
+  { name: "unsorted seeds", seeds: [SEED_B, SEED_A] },
+  { name: "duplicate seeds (two players on one machine)", seeds: [SEED_A, SEED_B, SEED_A] },
+];
+
+export const PRNG_CASES = PRNG_PURPOSES.flatMap(({ name: purposeName, purpose }) => (
+  SEED_LISTS.map(({ name, seeds }) => ({
+    name: `${purposeName}, ${name}`, config: makeLock(), purpose, randomSeeds: seeds, calls: PRNG_CALLS,
+  }))
+)).concat([{
+  name: "randomInt with min > max fails",
+  config: makeLock(),
+  purpose: PRNG_PURPOSES[0].purpose,
+  randomSeeds: [SEED_A],
+  calls: [{ fn: "int", min: 3, max: 1 }],
+}]);
+
+// ---------------------------------------------------------------- scripts
+
+// Each script is run as "conformance.lua" with a piece-user-validation
+// purpose (so `selection` is a SelectedPiece list), and its raw return value
+// compared. Covers how Lua values become JSON.
+const VALIDATION_PURPOSE: ScriptPurposeInput = {
+  type: "piece-user-validation", pieceType: "character", userId: `${PK_A}:0`, input: [HERO, MAGE],
+};
+
+export const SCRIPT_CASES: Array<{ name: string, source: string, purpose?: ScriptPurposeInput, method?: string }> = [
+  { name: "returns true", source: "function main() return true end" },
+  { name: "returns false", source: "function main() return false end" },
+  { name: "returns nil", source: "function main() return nil end" },
+  { name: "returns a fail tuple", source: `function main() return { false, "no" } end` },
+  { name: "returns a string", source: `function main() return "reason" end` },
+  { name: "returns an integer", source: "function main() return 42 end" },
+  { name: "returns a whole float", source: "function main() return 2.0 end" },
+  { name: "returns an empty table", source: "function main() return {} end" },
+  { name: "returns a sequence", source: "function main() return { 1, 2, 3 } end" },
+  { name: "returns a sequence assigned out of order", source: "function main() local t = {} t[3] = 'c' t[1] = 'a' t[2] = 'b' return t end" },
+  { name: "returns a table with a gap", source: "function main() return { [1] = 'a', [3] = 'b' } end" },
+  { name: "returns a string-keyed table", source: "function main() return { b = 1, a = { c = true } } end" },
+  { name: "returns a mixed table", source: "function main() return { 'x', key = 'y' } end" },
+  { name: "returns the input unchanged", source: "function main() return selection end" },
+  { name: "reads the input", source: "function main() return { selection[1].id, selection[1].required.weapon.mandatory[1].id, #selection } end" },
+  { name: "sees its purpose globals", source: "function main() return { scriptPurpose, pieceType } end" },
+  { name: "uses math.random", source: "function main() return { math.random(), math.random(10), math.random(3, 7) } end" },
+  { name: "uses shuffleIndexes", source: "function main() return shuffleIndexes(5) end" },
+  { name: "reads available pieces", source: "function main() return getAvailablePieces('character') end" },
+  { name: "reads piece meta", source: "function main() return { getPieceMeta('character', 'hero'), getPieceMeta('character', 'mage') } end" },
+  { name: "can't read unrelated piece types", source: "function main() return getAvailablePieces('stage') end" },
+  { name: "uses a different entry method", source: "function check() return 'from check' end", method: "check" },
+  { name: "fails on a runtime error", source: "function main() local x = nil return x.y end" },
+  { name: "fails when main is missing", source: "function other() return true end" },
+  { name: "fails when math.randomseed is called", source: "function main() math.randomseed(1) return true end" },
+  { name: "has no io or os", source: "function main() return { io == nil, os == nil, dofile == nil, loadfile == nil } end" },
+  { name: "fails when it exceeds the gas limit", source: "function main() while true do end end" },
+];
+
+export const SCRIPT_RANDOM_SEEDS = [SEED_A, SEED_B];
+
+export function scriptConfig(source: string): RosterLockV1Config {
+  const config = makeLock();
+  config.selection.scriptDictionary["conformance.lua"] = { content: source };
+  return config;
+}
+
+export { VALIDATION_PURPOSE };

@@ -362,6 +362,37 @@ importers:
         specifier: ^6.3.5
         version: 6.4.3(@types/node@22.20.0)(terser@5.49.0)(tsx@4.22.4)
 
+  core/machine-conformance:
+    dependencies:
+      '@roster-lock/plugin-runtime':
+        specifier: workspace:*
+        version: link:../plugin-runtime
+      '@roster-lock/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@roster-lock/types':
+        specifier: workspace:*
+        version: link:../types
+      '@roster-lock/untrusted-lua':
+        specifier: workspace:*
+        version: link:../../plugins/untrusted/script/lua
+      '@roster-lock/utils':
+        specifier: workspace:*
+        version: link:../utils
+    devDependencies:
+      '@types/node':
+        specifier: ^22.14.1
+        version: 22.20.0
+      tsx:
+        specifier: ^4.22.4
+        version: 4.22.4
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^4.1.5
+        version: 4.1.9(@types/node@22.20.0)(jsdom@27.4.0(bufferutil@4.1.0)(utf-8-validate@6.0.6))(vite@6.4.3(@types/node@22.20.0)(terser@5.49.0)(tsx@4.22.4))
+
   core/match-agent:
     dependencies:
       '@roster-lock/plugin-runtime':

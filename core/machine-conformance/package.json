@@ -1,0 +1,29 @@
+{
+  "name": "@roster-lock/machine-conformance",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Black-box test suite that any room client (the TS match-agent, the Rust native library) runs through an adapter process to prove it computes the same results and speaks the same room protocol.",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "bin": {
+    "roster-lock-ts-adapter": "src/ts-adapter.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@roster-lock/plugin-runtime": "workspace:*",
+    "@roster-lock/shared": "workspace:*",
+    "@roster-lock/types": "workspace:*",
+    "@roster-lock/untrusted-lua": "workspace:*",
+    "@roster-lock/utils": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.1",
+    "tsx": "^4.22.4",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.5"
+  }
+}
