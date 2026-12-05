@@ -10,6 +10,7 @@ export const httpHandler: HTTPRequestHandler = async function(this: V1Env, { req
     const results = await exchangeAndDownloadSelections(
       this.fileDB, this.pluginRuntime, roomRequest, undefined,
       (relayRoomId, ctx)=>{ this.gameCompletionContext.set(relayRoomId, ctx); },
+      this.pluginPin,
     );
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify(results));

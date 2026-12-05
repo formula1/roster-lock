@@ -13,20 +13,24 @@ import { getInputBindingsRoute, setInputBindingsRoute } from "./input-bindings";
 import { IFolderDB, V1Env, MatchAgentSelfInfo, ProcessHandleEntry, GameCompletionContext } from "./globals";
 import { createProcessEvents } from "./globals/types";
 import { PluginManager } from "@roster-lock/plugin-runtime";
+import { syncRelayPlugins, PluginPinOptions } from "./plugin-pin";
 
 export const createV1Routers = (
-  fileDB: IFolderDB, pluginRuntime: PluginManager, matchAgent: MatchAgentSelfInfo, configFilePath: string
+  fileDB: IFolderDB, pluginRuntime: PluginManager, matchAgent: MatchAgentSelfInfo, configFilePath: string,
+  pluginPin: PluginPinOptions = {},
 )=>{
   const processHandles = new Map<string, ProcessHandleEntry>();
   const gameCompletionContext = new Map<string, GameCompletionContext>();
   const processEvents = createProcessEvents();
   const env: V1Env = {
     fileDB, pluginRuntime, matchAgent, configFilePath, processHandles, gameCompletionContext, processEvents,
+    pluginPin,
   };
   const httpRouter = new HTTPRouter();
   const wsRouter = new WebSocketRouter()
 
   httpRouter.post("/sync-dl", httpHandler.bind(env));
+  httpRouter.post("/plugins/sync-relay", syncRelayPlugins.bind(env));
   httpRouter.put("/piece", ensurePieceDownloaded.bind(env))
   httpRouter.post("/piece/asset-files", getFilesOfAsset.bind(env));
   httpRouter.post("/piece/file-contents", getPieceFileContents.bind(env));

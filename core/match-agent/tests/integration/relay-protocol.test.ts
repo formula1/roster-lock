@@ -99,7 +99,8 @@ describe("match-agent real client vs a real single-host relay", () => {
 
   beforeAll(async () => {
     harness = createSingleHostHarness();
-    ({ baseUrl } = await harness.start(CONFORMANCE_CONFIG));
+    // Unpinned: plugin pinning has its own tests (plugin-pin.test.ts).
+    ({ baseUrl } = await harness.start({ ...CONFORMANCE_CONFIG, pluginManifestCommit: undefined }));
   }, 60_000);
 
   async function newMatchmaker(){

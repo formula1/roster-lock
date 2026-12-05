@@ -18,6 +18,7 @@ export function createSingleHostHarness(): RelayHarness {
       JWT_SECRET: config.jwtSecret,
       INITIAL_ADMIN_USERNAME: config.initialAdmin.username,
       INITIAL_ADMIN_PASSWORD: config.initialAdmin.password,
+      ...(config.pluginManifestCommit ? { PLUGIN_MANIFEST_COMMIT: config.pluginManifestCommit } : {}),
     },
   }));
 }
