@@ -1,51 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { useMemo } from "react";
+import { relayOptions } from "../config";
 
-import { RELAY_API } from "./api";
-
-type UserContextType = {
-  user: null | { username: string; passwordExpired: boolean; token: string };
-  login: (username: string, password: string) => Promise<void>;
-  logout: () => void;
-};
-
-export const UserContext = createContext<UserContextType>({
-  user: null,
-  login: async () => {},
-  logout: () => {},
-});
-
-export const useUser = () => {
-  return useContext(UserContext);
-};
-
-export const UserProvider: React.FC<{ children: React.ReactNode }> = (
-  { children }
-) => {
-  const [user, setUser] = useState<UserContextType['user']>(null);
-
-  const login = useCallback(async (username: string, password: string) => {
-    const response = await RELAY_API.auth.login({ username, password });
-    setUser({ username, passwordExpired: response.passwordExpired, token: response.token });
-  }, []);
-
-  const logout = useCallback(() => {
-    setUser(null);
-  }, []);
-
-  useEffect(() => {
-    if(!user){
-      localStorage.removeItem('currentUser');
-      return;
-    }
-    localStorage.setItem('currentUser', JSON.stringify(user));
-    const to = setTimeout(async ()=>{
-      const response = await RELAY_API.auth.refresh({ authToken: user.token });
-      setUser({ ...user, token: response.token });
-    }, 60 * 60 * 1000)
-    return () => clearTimeout(to);
-  }, [user]);
-
-  return <UserContext.Provider value={{ user, login, logout }}>{children}</UserContext.Provider>;
-};
-
-
+// The pages ask for "the signed-in user" to get a token. Signing in is the
+// host's job (the admin app, or the relay's own standalone shell); this
+// only reads the token the host hands createRelayAdmin. The object is kept
+// stable per token - pages list it as an effect dependency.
+export function useUser(): { user: { token: string } | null } {
+  const token = relayOptions().useToken();
+  const user = useMemo(() => (token ? { token } : null), [token]);
+  return { user };
+}

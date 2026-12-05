@@ -1,5 +1,6 @@
+import { relayPath } from "../../config";
 
 export const MatchMakerPaths = {
-  root: "/matchmakers",
-  item: "/matchmakers/:matchMakerId",
-}
+  get root() { return relayPath("/matchmakers"); },
+  get item() { return relayPath("/matchmakers/:matchMakerId"); },
+};

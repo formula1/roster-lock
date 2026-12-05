@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router";
 import { RELAY_API } from "../../globals/api";
 import { usePromisedMemo } from "../../utils/promised-memo";
 import { useUser } from "../../globals/user";

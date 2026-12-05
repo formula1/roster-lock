@@ -1,5 +1,5 @@
 import { addAuthHeader, handleFetch, replaceParams } from "../../utils/fetch";
-import { API_URL, Auth } from "./constants";
+import { apiUrl, Auth } from "./constants";
 
 type MatchMaker = {
   id: string;
@@ -25,7 +25,7 @@ const PATHS = {
 
 export const MATCHMAKER_API = {
   create: async ({ authToken }: Auth, body: { name: string, publicKey: string }) => {
-    const CREATE_ENDPOINT = new URL(API_URL.pathname + PATHS.root, API_URL);
+    const CREATE_ENDPOINT = new URL(apiUrl().pathname + PATHS.root, apiUrl());
     return await handleFetch(fetch(
       CREATE_ENDPOINT,
       addAuthHeader(authToken, {
@@ -36,7 +36,7 @@ export const MATCHMAKER_API = {
     )) as { id: string, name: string, publicKey: string };
   },
   list: async ({ authToken }: Auth) => {
-    const LIST_ENDPOINT = new URL(API_URL.pathname + PATHS.root, API_URL);
+    const LIST_ENDPOINT = new URL(apiUrl().pathname + PATHS.root, apiUrl());
     return await handleFetch(fetch(
       LIST_ENDPOINT,
       addAuthHeader(authToken)
@@ -44,8 +44,8 @@ export const MATCHMAKER_API = {
   },
   get: async ({ authToken }: Auth, { matchMakerId }: { matchMakerId: string }) => {
     const GET_ENDPOINT = new URL(
-      replaceParams(API_URL.pathname + PATHS.item, { matchMakerId }),
-      API_URL
+      replaceParams(apiUrl().pathname + PATHS.item, { matchMakerId }),
+      apiUrl()
     );
     return await handleFetch(fetch(
       GET_ENDPOINT,
@@ -55,8 +55,8 @@ export const MATCHMAKER_API = {
 
   stats: async ({ authToken }: Auth, { matchMakerId }: { matchMakerId: string }) => {
     const STATS_ENDPOINT = new URL(
-      replaceParams(API_URL.pathname + PATHS.item + '/stats', { matchMakerId }),
-      API_URL
+      replaceParams(apiUrl().pathname + PATHS.item + '/stats', { matchMakerId }),
+      apiUrl()
     );
     return await handleFetch(fetch(
       STATS_ENDPOINT,
@@ -69,8 +69,8 @@ export const MATCHMAKER_API = {
     body: { name: string, publicKey: string }
   ) => {
     const UPDATE_ENDPOINT = new URL(
-      replaceParams(API_URL.pathname + PATHS.item, { matchMakerId }),
-      API_URL
+      replaceParams(apiUrl().pathname + PATHS.item, { matchMakerId }),
+      apiUrl()
     );
     return await handleFetch(fetch(
       UPDATE_ENDPOINT,
@@ -83,8 +83,8 @@ export const MATCHMAKER_API = {
   },
   suspend: async ({ authToken }: Auth, { matchMakerId }: { matchMakerId: string }) => {
     const SUSPEND_ENDPOINT = new URL(
-      replaceParams(API_URL.pathname + PATHS.item + '/suspend', { matchMakerId }),
-      API_URL
+      replaceParams(apiUrl().pathname + PATHS.item + '/suspend', { matchMakerId }),
+      apiUrl()
     );
     return await handleFetch(fetch(
       SUSPEND_ENDPOINT,
@@ -95,8 +95,8 @@ export const MATCHMAKER_API = {
   },
   activate: async ({ authToken }: Auth, { matchMakerId }: { matchMakerId: string }) => {
     const ACTIVATE_ENDPOINT = new URL(
-      replaceParams(API_URL.pathname + PATHS.item + '/activate', { matchMakerId }),
-      API_URL
+      replaceParams(apiUrl().pathname + PATHS.item + '/activate', { matchMakerId }),
+      apiUrl()
     );
     return await handleFetch(fetch(
       ACTIVATE_ENDPOINT,

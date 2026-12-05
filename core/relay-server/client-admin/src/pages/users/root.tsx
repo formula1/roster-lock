@@ -7,7 +7,7 @@ import { RunnableState, useRunnable } from "../../utils/runnable";
 import { Forbidden } from "../error/forbidden";
 import { replaceParams } from "../../utils/fetch";
 import { UsersPaths } from "./paths";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 export function Users() {
   const { user } = useUser();

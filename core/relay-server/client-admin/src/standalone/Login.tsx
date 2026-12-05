@@ -1,14 +1,17 @@
 import { useCallback, useState } from 'react';
-import { useUser } from "../../globals/user";
-import { RunnableState, useRunnable } from "../../utils/runnable";
+import { useNavigate } from "react-router";
+import { useSession } from "./session";
+import { RunnableState, useRunnable } from "../utils/runnable";
 
 export function Login() {
-  const { login } = useUser();
+  const { login } = useSession();
+  const navigate = useNavigate();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const loginResult = useRunnable(useCallback(async ()=>{
     await login(username, password);
-  }, [login, username, password]));
+    navigate("/", { replace: true });
+  }, [login, navigate, username, password]));
 
   return (
     <div>
