@@ -8,6 +8,7 @@ export * from "./v1/sync-dl.ws";
 export * from "./v1/sync-dl.http";
 export * from "./v1/get-users";
 export * from "./v1/file-routes";
+export * from "./v1/plugins";
 export * from "./utils/keys";
 export { HTTPError } from "./utils/fetch";
 
