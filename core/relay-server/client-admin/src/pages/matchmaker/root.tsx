@@ -131,7 +131,7 @@ function MatchMakerList({ matchMakers, updateMatchMakers }: {
       </thead>
       <tbody>
         {matchMakers.map((matchMaker) => (
-          <tr>
+          <tr key={matchMaker.id}>
             <td>{matchMaker.name}</td>
             <td>{matchMaker.public_key}</td>
             <td>{matchMaker.registered_at}</td>
