@@ -1,4 +1,4 @@
-import { RosterLockPiece, RosterLockV1Config } from "@roster-lock/types";
+import { RosterLockPiece, RosterLockV1Config, PieceOrigin } from "@roster-lock/types";
 import { ProgressHandlers } from "../../handleDownloads/types";
 import { Readable } from "node:stream";
 
@@ -34,13 +34,17 @@ export type StoredPieceListing = {
   }>,
 };
 
+// The piece's on-disk folder, and whether it was already there ("indexed")
+// or had to be fetched ("downloaded").
+export type EnsuredPiece = { folder: string, origin: PieceOrigin };
+
 export interface IFolderDB {
   ensurePieceExists(
     lockConfig: RosterLockV1Config["engine"],
     pieceType: string,
     selectedPiece: RosterLockPiece,
     progressHandlers: ProgressHandlers,
-  ): Promise<string>,
+  ): Promise<EnsuredPiece>,
   getFilesofAsset(
     engineConfig: RosterLockV1Config["engine"],
     pieceType: string,

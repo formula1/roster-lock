@@ -9,7 +9,7 @@ function downloadResultFor(pieceType: string, pieceId: string){
   // `folder` is unused now that piece files are fetched by identity rather
   // than a pre-resolved on-disk path - kept only because DownloadResult
   // still declares it.
-  return { pieceType, pieceId, pieceVersions: DUMMY_VERSIONS, folder: "" };
+  return { pieceType, pieceId, pieceVersions: DUMMY_VERSIONS, folder: "", origin: "indexed" };
 }
 
 export type CharacterSpec = { userId: string, pieceId: string, moveIds: Array<string> };

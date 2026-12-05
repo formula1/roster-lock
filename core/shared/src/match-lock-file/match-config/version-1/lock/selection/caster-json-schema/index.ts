@@ -1,3 +1,4 @@
+import { selectionStrategySchemaValidator } from "./strategy";
 import { JSONSchemaType } from "ajv";
 
 
@@ -21,6 +22,7 @@ export const selectionConfigSchema: JSONSchemaType<RosterLockV1Config["selection
   properties: {
     piece: {
       type: "object",
+      [selectionStrategySchemaValidator.keyword]: true,
       required: [],
       additionalProperties: {
         oneOf: [
@@ -42,11 +44,13 @@ export const selectionConfigSchema: JSONSchemaType<RosterLockV1Config["selection
 
 import { banListSchemaValidator } from "./selection-types/normal";
 import { preselectedSchemaValidator } from "./selection-types/preselected";
+export { validateSelectionStrategies } from "./strategy";
 
 export const selectionKeywords = [
   banListSchemaValidator,
 
   preselectedSchemaValidator,
+  selectionStrategySchemaValidator,
 
   scriptRefSrcSchemaValidator,
   scriptRefMethodSchemaValidator,

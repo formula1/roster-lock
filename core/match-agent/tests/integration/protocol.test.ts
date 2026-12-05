@@ -75,8 +75,8 @@ describe("bindStepsToBridge: runSelection + handleDownloads", () => {
     }
 
     expect(resultA.downloadResults).toEqual({
-      character: { "hero-1": { pieceType: "character", pieceId: "hero-1", pieceVersions: { logic: "1.0.0", media: "1.0.0" }, folder: "/fake/character/hero-1" } },
-      weapon: { "sword-1": { pieceType: "weapon", pieceId: "sword-1", pieceVersions: { logic: "1.0.0", media: "1.0.0" }, folder: "/fake/weapon/sword-1" } },
+      character: { "hero-1": { pieceType: "character", pieceId: "hero-1", pieceVersions: { logic: "1.0.0", media: "1.0.0" }, folder: "/fake/character/hero-1", origin: "downloaded" } },
+      weapon: { "sword-1": { pieceType: "weapon", pieceId: "sword-1", pieceVersions: { logic: "1.0.0", media: "1.0.0" }, folder: "/fake/weapon/sword-1", origin: "downloaded" } },
     });
   });
 

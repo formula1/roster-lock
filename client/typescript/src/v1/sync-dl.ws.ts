@@ -29,6 +29,7 @@ export async function syncDownloadOverWebSocket(
     machine,
     rosterConfig,
     playerSelections,
+    gameControlledSelections,
   }: RosterLockV1SyncDLRequestUserToClient,
   matchAgentAuth: string,
   progressListeners: ProgressListeners = {},
@@ -77,6 +78,7 @@ export async function syncDownloadOverWebSocket(
         machine: { timestamp, publicKey: machine.keys.publicKey, signature },
         rosterConfig,
         playerSelections,
+        gameControlledSelections,
       } satisfies RosterLockV1SyncDLRequestClientToAgent
     ) as RosterLockV1SyncDLResult;
 

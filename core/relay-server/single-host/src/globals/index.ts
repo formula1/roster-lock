@@ -95,7 +95,7 @@ export function getServerId(): string {
   return process.env.SERVER_ID || generatedServerId;
 }
 
-// Defaults to the @roster-lock/relay-client build sitting next to this
+// Defaults to the @roster-lock/relay-admin build sitting next to this
 // package in the workspace (core/relay-server/client-admin/dist). Overridable for
 // container images that copy the built client somewhere else.
 export function getClientDistDir(): string {

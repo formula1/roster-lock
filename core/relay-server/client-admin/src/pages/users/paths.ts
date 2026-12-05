@@ -1,5 +1,6 @@
+import { relayPath } from "../../config";
 
 export const UsersPaths = {
-  root: "/users",
-  item: "/users/:username",
-}
+  get root() { return relayPath("/users"); },
+  get item() { return relayPath("/users/:username"); },
+};

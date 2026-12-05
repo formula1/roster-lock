@@ -1,12 +1,12 @@
 {
   "name": "@roster-lock/relay-server-hosted",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "",
   "main": "index.js",
   "scripts": {
     "dev": "pnpm run build:client && tsx watch src/index.ts",
-    "build:client": "pnpm --filter @roster-lock/relay-client run build",
+    "build:client": "pnpm --filter @roster-lock/relay-admin run build",
     "build": "pnpm run build:client",
     "start": "tsx src/index.ts",
     "test": "vitest run",

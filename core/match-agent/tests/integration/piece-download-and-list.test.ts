@@ -73,6 +73,7 @@ describe("PUT /v1/piece", () => {
       pieceId: downloaded.id,
       pieceVersions: { logic: downloaded.version.logic, media: downloaded.version.media },
       folder: expectedFolder,
+      origin: "indexed",
     });
   });
 });

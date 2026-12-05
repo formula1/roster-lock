@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { RELAY_API } from "../../globals/api";
 import { useUser } from "../../globals/user"
 import { replaceParams } from "../../utils/fetch";

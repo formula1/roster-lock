@@ -1,0 +1,14 @@
+{
+  // The library a host app imports (createRelayAdmin) - everything but the
+  // standalone shell. ESM for bundlers, with declarations.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "outDir": "dist-lib",
+    "rootDir": "src",
+    "types": ["vite/client"]
+  },
+  "include": ["src"],
+  "exclude": ["src/standalone"]
+}

@@ -22,10 +22,10 @@
   "types": "src/index.ts",
   "scripts": {
     "dev": "pnpm run build:client && wrangler dev",
-    "dev:client": "pnpm --filter @roster-lock/relay-client run dev",
-    "dev:client:watch": "pnpm --filter @roster-lock/relay-client run build -- --watch",
+    "dev:client": "pnpm --filter @roster-lock/relay-admin run dev",
+    "dev:client:watch": "pnpm --filter @roster-lock/relay-admin run build -- --watch",
     "build": "pnpm run build:client",
-    "build:client": "pnpm --filter @roster-lock/relay-client run build",
+    "build:client": "pnpm --filter @roster-lock/relay-admin run build",
     "deploy": "pnpm run build:client && wrangler deploy",
     "deploy:production": "pnpm run build:client && wrangler deploy --env production",
     "tail": "wrangler tail",

@@ -5,7 +5,7 @@ import { useUser } from "../../globals/user";
 import { usePromisedMemo } from "../../utils/promised-memo";
 import { RunnableState, useRunnable } from "../../utils/runnable";
 import { Forbidden } from "../error/forbidden";
-import { useParams } from "react-router-dom";
+import { useParams } from "react-router";
 
 export function MatchMakerItem() {
   const { matchMakerId } = useParams();

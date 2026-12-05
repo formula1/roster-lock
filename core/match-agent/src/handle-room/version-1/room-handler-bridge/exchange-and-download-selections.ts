@@ -1,10 +1,10 @@
 
 import { WebSocket } from "ws";
 import { MessageBridge, handleFetch } from "@roster-lock/utils";
-import { bindStepsToBridge, ProgressListeners } from "./steps";
+import { bindStepsToBridge, ProgressListeners, assertLocalPlayerIndexes } from "./steps";
 import { RoomMachine, RosterLockV1Config, RosterLockV1SyncDLRequestClientToAgent } from "@roster-lock/types";
 import { ROSTERLOCK_V1_CASTER_JSONSCHEMA } from "@roster-lock/shared";
-import { UserSelectionSchema } from "../schema/selected";
+import { UserSelectionSchema, GameControlledSelectionsSchema } from "../schema/selected";
 import { IFolderDB } from "../globals/FolderDB";
 import { GameCompletionContext } from "../globals/types";
 import { once } from "events";
@@ -28,6 +28,7 @@ const RequestCaster: ZodType<(
   // Record<number, UserSelection> at the type level, but JSON object keys
   // are always strings on the wire - validate them as such.
   playerSelections: z.record(z.string(), UserSelectionSchema),
+  gameControlledSelections: GameControlledSelectionsSchema.optional(),
 }).strict();
 
 export function castRoomRequest(uncasted: unknown): RosterLockV1SyncDLRequestClientToAgent {
@@ -35,6 +36,7 @@ export function castRoomRequest(uncasted: unknown): RosterLockV1SyncDLRequestCli
   if(!parsed.success) throw new Error("Invalid request");
   const roomRequest = parsed.data;
   const config = ROSTERLOCK_V1_CASTER_JSONSCHEMA.cast(roomRequest.rosterConfig, true);
+  assertLocalPlayerIndexes(Object.keys(roomRequest.playerSelections));
   const casted = {
     ...roomRequest,
     rosterConfig: config,
@@ -87,7 +89,7 @@ export async function exchangeAndDownloadSelections(
     ownMachinePublicKey: roomRequest.machine.publicKey,
     ownSelections: roomRequest.playerSelections,
     lockConfig: roomRequest.rosterConfig,
-    gameControlledSelections: {},
+    gameControlledSelections: roomRequest.gameControlledSelections ?? {},
     onGameComplete: onGameComplete && ((ctx)=>onGameComplete(roomRequest.relay.roomId, ctx)),
   }, progressListeners);
 

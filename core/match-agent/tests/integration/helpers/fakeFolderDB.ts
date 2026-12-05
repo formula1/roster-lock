@@ -16,9 +16,9 @@ export class FakeFolderDB implements IFolderDB {
     pieceType: string,
     selectedPiece: RosterLockPiece,
     _progressHandlers: ProgressHandlers,
-  ): Promise<string> {
+  ): ReturnType<IFolderDB["ensurePieceExists"]> {
     this.calls.push({ pieceType, pieceId: selectedPiece.id });
-    return `/fake/${pieceType}/${selectedPiece.id}`;
+    return { folder: `/fake/${pieceType}/${selectedPiece.id}`, origin: "downloaded" };
   }
 
   async *getFilesofAsset(): AsyncIterable<string> {}

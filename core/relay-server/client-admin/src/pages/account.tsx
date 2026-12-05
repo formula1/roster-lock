@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
-import { RELAY_API } from "../../globals/api";
-import { useUser } from "../../globals/user";
-import { usePromisedMemo } from "../../utils/promised-memo";
-import { useRunnable } from "../../utils/runnable";
+import { RELAY_API } from "../globals/api";
+import { useUser } from "../globals/user";
+import { usePromisedMemo } from "../utils/promised-memo";
+import { useRunnable } from "../utils/runnable";
 
 export function Self() {
   const { user } = useUser();

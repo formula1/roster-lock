@@ -6,6 +6,9 @@ compatibility_date = "2024-01-01"
 [assets]
 binding = "CLIENT_ASSETS"
 directory = "../client-admin/dist"
+# Deep links (/matchmakers/..., /oauth/callback) get index.html, so the
+# client's routes survive a refresh - as single-host's static-client does.
+not_found_handling = "single-page-application"
 
 # Durable Objects
 [[durable_objects.bindings]]

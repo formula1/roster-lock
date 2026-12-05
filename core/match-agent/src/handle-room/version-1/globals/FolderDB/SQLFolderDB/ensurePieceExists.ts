@@ -1,4 +1,4 @@
-import { IFolderDB, StoredPieceListing } from "../types";
+import { IFolderDB, StoredPieceListing, EnsuredPiece } from "../types";
 import { RosterLockV1Config, ROSTERLOCK_DOWNLOAD_STATE } from "@roster-lock/types";
 
 import { existsSync as fsExists, createReadStream } from "node:fs";
@@ -195,13 +195,14 @@ export class SQLite3FolderDB implements IFolderDB {
     pieceType: string,
     selectedPiece: RosterLockPiece,
     progressHandlers: ProgressHandlers,
-  ){
+  ): Promise<EnsuredPiece>{
     const pieceIndex = pieceIndexOf(lockConfigEngine, pieceType, selectedPiece);
     // Check if already completed
     const state = this.db.getPieceState(pieceIndex);
-    if(state && state.status === "complete") return this.pieceFolder(
-      lockConfigEngine, pieceType, state.folderName
-    );
+    if(state && state.status === "complete") return {
+      folder: this.pieceFolder(lockConfigEngine, pieceType, state.folderName),
+      origin: "indexed",
+    };
 
     // Check if currently downloading
     const key = pieceToKey(pieceIndex);
@@ -209,7 +210,8 @@ export class SQLite3FolderDB implements IFolderDB {
     if(activePromise){
       activePromise.multiSignal.addSignal(progressHandlers);
       try {
-        return await raceWithAbort(activePromise.result, progressHandlers.abortSignal);
+        // Joined a download another request started - not there before this one.
+        return { folder: await raceWithAbort(activePromise.result, progressHandlers.abortSignal), origin: "downloaded" };
       }catch(e){
         activePromise.multiSignal.removeSignal(progressHandlers);
         throw e;
@@ -236,7 +238,7 @@ export class SQLite3FolderDB implements IFolderDB {
       this.activeDownloads.delete(key);
     }).catch(()=>{});
     try {
-      return await raceWithAbort(promise, progressHandlers.abortSignal);
+      return { folder: await raceWithAbort(promise, progressHandlers.abortSignal), origin: "downloaded" };
     }catch(e){
       multiSignal.removeSignal(progressHandlers);
       throw e;

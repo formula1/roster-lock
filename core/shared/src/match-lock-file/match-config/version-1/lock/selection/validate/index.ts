@@ -4,17 +4,14 @@ import { validateNormal } from "./selections/normal";
 import { validatePreselected } from "./selections/preselected";
 
 import { validateUntrustedScript } from "./script";
+import { validateSelectionStrategies } from "../caster-json-schema/strategy";
 
 export function validateSelectionConfig(
   selectionConfig: RosterLockV1Config["selection"],
   config: RosterLockV1Config
 ){
-  const { engine, rosters } = config;
+  validateSelectionStrategies(selectionConfig.piece, config);
   for(const [pieceType, selection] of Object.entries(selectionConfig.piece)){
-    const pieceDefinition = engine.pieceDefinitions[pieceType];
-    if(!pieceDefinition){
-      throw new Error(`Piece type ${pieceType} is not defined in engine`);
-    }
     switch(selection.type){
       case "preselected":
         validatePreselected(selection.pieces, pieceType, config);
