@@ -27,7 +27,6 @@
     "build": "pnpm run build:client",
     "build:client": "pnpm --filter @roster-lock/relay-admin run build",
     "deploy": "pnpm run build:client && wrangler deploy",
-    "deploy:production": "pnpm run build:client && wrangler deploy --env production",
     "tail": "wrangler tail",
     "types": "wrangler types",
     "test": "vitest run"

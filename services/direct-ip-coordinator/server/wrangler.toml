@@ -1,9 +1,9 @@
-# A self-hostable deployment of the coordinator: `pnpm dev` runs it locally,
-# `pnpm deploy` puts it on your Cloudflare account, and
-# `pnpm deploy:production` deploys [env.production] below (Roster Lock's own
-# production worker - the website repo's deploy workflow runs it).
-# A deployment with its own environments and secrets can instead keep its own
-# wrangler.toml whose main re-exports this package (see src/index.ts).
+# A self-hostable deployment of the coordinator: `pnpm dev` runs it locally
+# and `pnpm deploy` puts it on your Cloudflare account. A deployment with its
+# own environments and secrets keeps its own config instead - passed with
+# `wrangler deploy --config`, or a wrangler.toml whose main re-exports this
+# package (see src/index.ts). Roster Lock's production config is in the
+# website repo.
 name = "direct-ip-game-coordinator"
 main = "src/index.ts"
 compatibility_date = "2024-09-23"
@@ -39,21 +39,3 @@ ICE_SERVERS = "stun:stun.cloudflare.com:3478,stun:stun.l.google.com:19302"
 #     - SIGNATURE.ASYMMETRIC private key (hex) that signs /network-check
 #       results, so a matchmaker can trust "this player can host". Unset,
 #       results go out unsigned.
-
-# Roster Lock's production worker. Wrangler environments don't inherit
-# [vars] or bindings, so everything is redeclared here - and the secrets
-# above are set per environment:
-#   wrangler secret put COORDINATOR_SIGNING_KEY --env production
-#     (its public half is the matchmaker's production COORDINATOR_PUBLIC_KEY)
-#   COORDINATOR_API_KEY is set by the matchmaker's deployment (the website's
-#     `init relay` step, scripts/src/init/relay.ts), so both sides share it.
-[env.production]
-name = "roster-lock-direct-ip-game-coordinator-production"
-
-[[env.production.durable_objects.bindings]]
-name = "RENDEZVOUS_ROOM"
-class_name = "RendezvousRoom"
-
-[env.production.vars]
-ENVIRONMENT = "production"
-ICE_SERVERS = "stun:stun.cloudflare.com:3478,stun:stun.l.google.com:19302"

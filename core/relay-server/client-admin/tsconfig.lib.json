@@ -1,6 +1,7 @@
 {
-  // The library a host app imports (createRelayAdmin) - everything but the
-  // standalone shell. ESM for bundlers, with declarations.
+  // Declarations for the library a host app imports (createRelayAdmin) -
+  // everything but the standalone shell. The JS is vite.lib.config.ts's
+  // single-file build.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": false,
