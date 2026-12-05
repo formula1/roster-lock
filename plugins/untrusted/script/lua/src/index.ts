@@ -3,6 +3,7 @@ import { runLuaScript } from "./run-script";
 
 const LUA_RUNNER: UntrustedScript<any> = {
   name: "lua",
+  runtimeVersion: 1,
   extensions: [".lua"],
   directoryFile: ["init.lua"],
   runScript: runLuaScript,
