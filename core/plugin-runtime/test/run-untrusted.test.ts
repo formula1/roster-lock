@@ -9,6 +9,7 @@ import { createFixturePluginDir } from './helpers/plugin-dir';
 // globals wiring) rather than calling a single plugin's runner directly.
 const UNTRUSTED_PLUGINS = [
   '@roster-lock/untrusted-ts',
+  '@roster-lock/untrusted-lua',
   '@roster-lock/untrusted-config-json',
 ];
 
@@ -29,6 +30,7 @@ function makeConfig(
     },
     rosters: {},
     selection: { piece: {}, globalValidation: [], scriptDictionary },
+    pieceMeta: {},
   };
 }
 
@@ -69,6 +71,70 @@ describe('runUntrustedScript', () => {
 
     const result = await runUntrustedScript(fixture.pluginDir, scriptStarter);
     expect(result).toBe(42);
+  });
+
+  // Real locks store relative keys (the editor CLI writes paths relative to
+  // the folder you add), which require/import couldn't resolve before.
+  it('resolves nested ts imports between relative dictionary keys', async () => {
+    const fixture = await createFixturePluginDir(UNTRUSTED_PLUGINS);
+    cleanups.push(fixture.cleanup);
+
+    const scriptStarter: ScriptStarter = {
+      config: makeConfig({
+        'main.ts': {
+          content: `
+            async function main() {
+              const { total } = await import("./lib/helper.ts");
+              return total;
+            }
+          `,
+        },
+        'lib/helper.ts': {
+          content: `
+            import values from "../data/values.json";
+            export const total: number = values.base + 1;
+          `,
+        },
+        'data/values.json': { content: `{ "base": 41 }` },
+      }),
+      randomSeeds: [],
+      purpose: basicPurpose,
+      entryScript: { src: 'main.ts', method: 'main' },
+    };
+
+    expect(await runUntrustedScript(fixture.pluginDir, scriptStarter)).toBe(42);
+  });
+
+  it('resolves nested lua requires between relative dictionary keys', async () => {
+    const fixture = await createFixturePluginDir(UNTRUSTED_PLUGINS);
+    cleanups.push(fixture.cleanup);
+
+    const scriptStarter: ScriptStarter = {
+      config: makeConfig({
+        'main.lua': { content: `local limits = require("lib/limits") function main() return limits.max end` },
+        'lib/limits.lua': { content: `local values = require("../data/values.json") return { max = values.base + 1 }` },
+        'data/values.json': { content: `{ "base": 41 }` },
+      }),
+      randomSeeds: [],
+      purpose: basicPurpose,
+      entryScript: { src: 'main.lua', method: 'main' },
+    };
+
+    expect(await runUntrustedScript(fixture.pluginDir, scriptStarter)).toBe(42);
+  });
+
+  it('fails a lua script cleanly when its require doesn\'t resolve', async () => {
+    const fixture = await createFixturePluginDir(UNTRUSTED_PLUGINS);
+    cleanups.push(fixture.cleanup);
+
+    const scriptStarter: ScriptStarter = {
+      config: makeConfig({ 'main.lua': { content: `local m = require("missing") function main() return 1 end` } }),
+      randomSeeds: [],
+      purpose: basicPurpose,
+      entryScript: { src: 'main.lua', method: 'main' },
+    };
+
+    await expect(runUntrustedScript(fixture.pluginDir, scriptStarter)).rejects.toThrow();
   });
 
   it('throws when the entry script is missing from the script dictionary', async () => {

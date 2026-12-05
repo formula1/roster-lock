@@ -54,7 +54,8 @@ export const PLUGIN_TYPE_SCHEMAS = {
   "dl-compression": z.object({ name: z.string(), extensions: stringArray, decompress: zodFn() }),
   "dl-archive": z.object({ name: z.string(), extensions: stringArray, extractFiles: zodFn() }),
   "untrusted-script": z.object({
-    name: z.string(), extensions: stringArray, directoryFile: stringArray, runScript: zodFn(),
+    name: z.string(), runtimeVersion: z.number().int().min(1),
+    extensions: stringArray, directoryFile: stringArray, runScript: zodFn(),
   }),
   "untrusted-config": z.object({ name: z.string(), extensions: stringArray, runConfig: zodFn() }),
   "piece-selection-sort": z.object({
