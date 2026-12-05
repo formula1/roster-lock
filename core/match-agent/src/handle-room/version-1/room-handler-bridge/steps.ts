@@ -158,6 +158,11 @@ export function bindStepsToBridge(
       if(Object.keys(selections).length !== machine.playerCount){
         throw new Error("Player Count Mismatch");
       }
+      // Keys must be exactly "0".."playerCount-1", so every PlayerId in the
+      // room can be worked out from the machine list alone - a game building
+      // a "game-controlled" personal selection has to key it by PlayerId
+      // before the room starts.
+      assertLocalPlayerIndexes(Object.keys(selections));
       for(const [index, userSelection] of Object.entries(selections)){
         decryptedSelections[`${machine.publicKey}:${index}`] = { userSelection, randomSeed };
       }
@@ -309,5 +314,14 @@ class StateTracker {
   }
   get(){
     return this.state;
+  }
+}
+// Local player indexes must be "0", "1", ... "n-1" with no gaps or other
+// spellings ("01", "-0", "1.0"), so PlayerIds (`${publicKey}:${index}`) are
+// predictable from each machine's playerCount.
+export function assertLocalPlayerIndexes(keys: Array<string>){
+  const expected = new Set(keys.map((_, index)=>String(index)));
+  if(new Set(keys).size !== keys.length || !keys.every((key)=>expected.has(key))){
+    throw new Error("Invalid Player Indexes");
   }
 }

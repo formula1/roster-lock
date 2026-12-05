@@ -1,4 +1,4 @@
-import { UserInput, SelectedPiece } from "@roster-lock/types";
+import { UserInput, SelectedPiece, GameControlledSelections } from "@roster-lock/types";
 import { z, ZodType } from "zod";
 
 const SelectedPieceSchema: ZodType<SelectedPiece> = z.lazy(() =>
@@ -12,3 +12,10 @@ const SelectedPieceSchema: ZodType<SelectedPiece> = z.lazy(() =>
 );
 
 export const UserSelectionSchema: z.ZodType<UserInput["userSelection"]> = z.record(z.string(), z.array(SelectedPieceSchema));
+
+// Shape only - runSelection checks it against each piece type's strategy
+// ("shared" needs an array, "personal" a record of every PlayerId).
+export const GameControlledSelectionsSchema: z.ZodType<GameControlledSelections> = z.record(
+  z.string(),
+  z.union([z.array(SelectedPieceSchema), z.record(z.string(), z.array(SelectedPieceSchema))]),
+);
