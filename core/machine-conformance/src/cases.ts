@@ -107,7 +107,7 @@ export const SCRIPTS: Record<string, string> = {
       return out
     end`,
   "validate/power-limit.lua": `
-    local limits = { maxPower = 5 }
+    local limits = require("../lib/limits.lua")
     function main()
       local total = 0
       for _, piece in ipairs(selection) do
@@ -117,6 +117,12 @@ export const SCRIPTS: Record<string, string> = {
       return true
     end`,
   "lib/limits.lua": `return { maxPower = 5 }`,
+  "lib/nested.lua": `local limits = require("limits") local values = require("../data/values.json") return { limits.maxPower, values.base }`,
+  "lib/side-effect.lua": `loads = (loads or 0) + 1`,
+  "lib/spin.lua": `while true do end`,
+  "lib/cycle-a.lua": `return require("cycle-b.lua")`,
+  "lib/cycle-b.lua": `return require("cycle-a.lua")`,
+  "data/values.json": `{ "base": 41, "tags": ["a", "b"] }`,
   "validate/no-mirror.lua": `
     function main()
       local seen = {}
@@ -245,7 +251,7 @@ export const SELECTION_CASES: Array<{
     ]),
   },
   {
-    name: "custom validation script with piece meta (passes)",
+    name: "custom validation script with require and piece meta (passes)",
     config: makeLock({
       character: {
         type: "normal",
@@ -442,6 +448,20 @@ export const SCRIPT_CASES: Array<{ name: string, source: string, purpose?: Scrip
   { name: "reads piece meta", source: "function main() return { getPieceMeta('character', 'hero'), getPieceMeta('character', 'mage') } end" },
   { name: "can't read unrelated piece types", source: "function main() return getAvailablePieces('stage') end" },
   { name: "uses a different entry method", source: "function check() return 'from check' end", method: "check" },
+  { name: "math.random(m) covers 1..m", source: "function main() local seen = {} for i = 1, 200 do seen[math.random(3)] = true end return { seen[1] == true, seen[2] == true, seen[3] == true } end" },
+  { name: "math.random(m, n) covers m..n", source: "function main() local lo, hi = 99, -99 for i = 1, 300 do local r = math.random(-2, 2) lo = math.min(lo, r) hi = math.max(hi, r) end return { lo, hi } end" },
+  { name: "math.random accepts whole floats", source: "function main() return math.random(4.0) end" },
+  { name: "math.random(0) fails", source: "function main() return math.random(0) end" },
+  { name: "math.random with a fraction fails", source: "function main() return math.random(2.5) end" },
+  { name: "math.random with an empty interval fails", source: "function main() return math.random(5, 4) end" },
+  { name: "requires a script", source: "local limits = require('lib/limits.lua') function main() return limits.maxPower end" },
+  { name: "requires without the extension", source: "local limits = require('lib/limits') function main() return limits.maxPower end" },
+  { name: "requires nested scripts and a config, relative to each file", source: "local nested = require('lib/nested.lua') function main() return nested end" },
+  { name: "runs a module once and caches nil as true", source: "local a = require('lib/side-effect.lua') local b = require('lib/side-effect.lua') function main() return { a, b, loads } end" },
+  { name: "fails on a missing require", source: "local m = require('lib/missing.lua') function main() return m end" },
+  { name: "fails on a require above the script root", source: "local m = require('../outside.lua') function main() return m end" },
+  { name: "fails on a circular require", source: "local m = require('lib/cycle-a.lua') function main() return m end" },
+  { name: "counts required code toward the gas limit", source: "require('lib/spin.lua') function main() return 1 end" },
   { name: "fails on a runtime error", source: "function main() local x = nil return x.y end" },
   { name: "fails when main is missing", source: "function other() return true end" },
   { name: "fails when math.randomseed is called", source: "function main() math.randomseed(1) return true end" },

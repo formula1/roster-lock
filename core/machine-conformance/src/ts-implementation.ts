@@ -8,9 +8,11 @@ import {
   SymmetricEncryptionKey, fileExtension,
 } from "@roster-lock/utils";
 import { runSelection, calculatePieceVersion } from "@roster-lock/shared";
-import { getScriptGlobals } from "@roster-lock/plugin-runtime";
-import type { RosterLockV1Config, ScriptStarter, UntrustedScript } from "@roster-lock/types";
+import { getScriptGlobals, parseScriptConfigs, canonicalScriptPath } from "@roster-lock/plugin-runtime";
+import type { RosterLockV1Config, ScriptStarter, UntrustedScript, UntrustedConfig } from "@roster-lock/types";
 import luaModule from "@roster-lock/untrusted-lua";
+import jsonConfigModule from "@roster-lock/untrusted-config-json";
+import json5ConfigModule from "@roster-lock/untrusted-config-json5";
 
 import { AdapterOps, AdapterOpName, JsonValue, ADAPTER_PROTOCOL_VERSION } from "./adapter-protocol.js";
 
@@ -25,6 +27,10 @@ const LUA_RUNNER: UntrustedScript<any> = (luaModule as unknown as { default?: Un
 
 const SCRIPT_RUNNERS: Array<UntrustedScript<any>> = [LUA_RUNNER];
 
+const CONFIG_PLUGINS: Array<UntrustedConfig> = [jsonConfigModule, json5ConfigModule].map((module) => (
+  (module as unknown as { default?: UntrustedConfig }).default ?? (module as unknown as UntrustedConfig)
+));
+
 function runnerFor(src: string){
   const extension = fileExtension(src);
   const runner = extension ? SCRIPT_RUNNERS.find((r) => r.extensions.includes(extension)) : undefined;
@@ -38,9 +44,13 @@ export async function runScript(starter: ScriptStarter): Promise<unknown> {
   const script = starter.config.selection.scriptDictionary[starter.entryScript.src];
   if(!script) throw new Error("Missing entry script " + starter.entryScript.src);
   const runner = runnerFor(starter.entryScript.src);
+  const configs = await parseScriptConfigs(starter.config.selection.scriptDictionary, runner, CONFIG_PLUGINS);
   // getScriptGlobals sorts randomSeeds in place - don't touch the caller's array.
-  const globals = getScriptGlobals({ ...starter, randomSeeds: [...starter.randomSeeds] }, runner, []);
-  return runner.runScript(globals, starter.purpose, script.content, starter.entryScript.method || "main");
+  const globals = getScriptGlobals({ ...starter, randomSeeds: [...starter.randomSeeds] }, runner, configs);
+  return runner.runScript(
+    globals, starter.purpose, script.content, starter.entryScript.method || "main",
+    canonicalScriptPath(starter.entryScript.src),
+  );
 }
 
 // JSON-round-trip a script result, the way it crosses the match-agent's
@@ -105,7 +115,7 @@ export const TS_IMPLEMENTATION: Handlers = {
   async prng({ config, purpose, randomSeeds, calls }){
     const globals = getScriptGlobals(
       { config, purpose, randomSeeds: [...randomSeeds], entryScript: { src: "conformance.lua" } },
-      LUA_RUNNER, [],
+      LUA_RUNNER, new Map(),
     );
     return calls.map((call) => {
       switch(call.fn){

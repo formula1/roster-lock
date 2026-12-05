@@ -373,6 +373,12 @@ importers:
       '@roster-lock/types':
         specifier: workspace:*
         version: link:../types
+      '@roster-lock/untrusted-config-json':
+        specifier: workspace:*
+        version: link:../../plugins/untrusted/config/json
+      '@roster-lock/untrusted-config-json5':
+        specifier: workspace:*
+        version: link:../../plugins/untrusted/config/json5
       '@roster-lock/untrusted-lua':
         specifier: workspace:*
         version: link:../../plugins/untrusted/script/lua
@@ -599,6 +605,9 @@ importers:
       '@roster-lock/untrusted-config-json':
         specifier: workspace:*
         version: link:../../plugins/untrusted/config/json
+      '@roster-lock/untrusted-lua':
+        specifier: workspace:*
+        version: link:../../plugins/untrusted/script/lua
       '@roster-lock/untrusted-ts':
         specifier: workspace:*
         version: link:../../plugins/untrusted/script/ts

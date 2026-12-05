@@ -17,6 +17,8 @@
     "@roster-lock/plugin-runtime": "workspace:*",
     "@roster-lock/shared": "workspace:*",
     "@roster-lock/types": "workspace:*",
+    "@roster-lock/untrusted-config-json": "workspace:*",
+    "@roster-lock/untrusted-config-json5": "workspace:*",
     "@roster-lock/untrusted-lua": "workspace:*",
     "@roster-lock/utils": "workspace:*"
   },

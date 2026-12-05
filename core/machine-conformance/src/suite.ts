@@ -183,14 +183,6 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
       }
     });
 
-    describe("Lua require", () => {
-      // require() doesn't work in the TS Lua runner yet: resolveScriptPath
-      // resolves against the process cwd, the runner never awaits the
-      // Promise it returns, and a failed lookup is an unhandled rejection.
-      // Add cases here once it's fixed, so implementations can't diverge.
-      it.todo("require resolves a script from the dictionary and runs it under the same gas limit");
-    });
-
     describe("runSelection (protocol 7)", () => {
       for(const { name, config, gameControlled, userInputs } of SELECTION_CASES){
         check(name, "runSelection", () => expectSameAsReference("runSelection", {
