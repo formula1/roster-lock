@@ -86,7 +86,7 @@ async function tryToDownloadAnySource(
     pieceType,
     pieceVersions,
   });
-  const folder = await db.ensurePieceExists(
+  const { folder, origin } = await db.ensurePieceExists(
     lockconfig.engine, pieceType, piece, progressHandlers
   );
   progressHandlers.onProgress({
@@ -94,5 +94,5 @@ async function tryToDownloadAnySource(
     pieceType,
     pieceVersions,
   });
-  return { pieceType, pieceId: selectedPiece.id, pieceVersions, folder };
+  return { pieceType, pieceId: selectedPiece.id, pieceVersions, folder, origin };
 }

@@ -34,7 +34,7 @@ export const ensurePieceDownloaded: HTTPRequestHandler = async function(
   const abortController = new AbortController();
   req.on("close", ()=>abortController.abort());
 
-  const pieceFolder = await fileDB.ensurePieceExists(
+  const { folder: pieceFolder, origin } = await fileDB.ensurePieceExists(
     engine, pieceType, piece, {
       onProgress: ()=>{},
       abortSignal: abortController.signal,
@@ -46,6 +46,7 @@ export const ensurePieceDownloaded: HTTPRequestHandler = async function(
     pieceId: piece.id,
     pieceVersions: { logic: piece.version.logic, media: piece.version.media },
     folder: pieceFolder,
+    origin,
   }
 
   res.writeHead(200, { "Content-Type": "application/json" });
@@ -72,7 +73,7 @@ export const ensurePieceDownloadedWs: WebSocketHandlerCallback = async function(
       }
       const { engine, pieceType, piece } = parseResult.data;
 
-      const pieceFolder = await fileDB.ensurePieceExists(
+      const { folder: pieceFolder, origin } = await fileDB.ensurePieceExists(
         engine, pieceType, piece, {
           onProgress: (update)=>{bridge.sendEvent("download-progress", update)},
           abortSignal: abortController.signal,
@@ -84,6 +85,7 @@ export const ensurePieceDownloadedWs: WebSocketHandlerCallback = async function(
         pieceId: piece.id,
         pieceVersions: { logic: piece.version.logic, media: piece.version.media },
         folder: pieceFolder,
+        origin,
       }
       return dlResult;
     });

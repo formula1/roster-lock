@@ -100,6 +100,7 @@ describe("WS /v1/piece/ensure", () => {
         pieceId: downloaded.id,
         pieceVersions: { logic: downloaded.version.logic, media: downloaded.version.media },
         folder: expectedFolder,
+        origin: "indexed",
       });
       expect(progressEvents).toEqual([]);
     } finally {
@@ -182,6 +183,7 @@ describe("WS /v1/piece/ensure - first-time download", () => {
         pieceType: TEST_PIECE_TYPE,
         pieceId: piece.id,
         pieceVersions: { logic: version.logic, media: version.media },
+        origin: "downloaded",
       });
       expect(progressEvents.some((e) => e.type === "download-progress")).toBe(true);
       expect(progressEvents.at(-1)).toMatchObject({ type: "download-validation" });
