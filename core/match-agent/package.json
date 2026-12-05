@@ -56,7 +56,7 @@
     "vitest": "^4.1.5"
   },
   "dependencies": {
-    "@roster-lock/plugin-runtime": "workspace:^",
+    "@roster-lock/plugin-runtime": "workspace:*",
     "@roster-lock/shared": "workspace:*",
     "@roster-lock/types": "workspace:*",
     "@roster-lock/utils": "workspace:*",
