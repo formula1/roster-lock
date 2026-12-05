@@ -3,13 +3,16 @@ import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { importPluginPackage, PluginPackageType } from "./package";
-import { importPluginModule } from "./module";
+import { importPluginModule, clearPluginModuleCache } from "./module";
 import { PluginType, PluginTypeMap, validatePluginType } from "./plugin-types";
-import { fetchOfficialManifest, diffAgainstOfficial } from "./official-manifest";
+import { fetchOfficialManifest, diffAgainstOfficial, OfficialManifest } from "./official-manifest";
+import { comparePluginsToManifest, PluginMismatch } from "./pinned-manifest";
 
-export { DEFAULT_PLUGIN_DIR, DEFAULT_REPO_URL, manifestUrlFromRepo } from "./constants";
+export { DEFAULT_PLUGIN_DIR, DEFAULT_REPO_URL, OFFICIAL_RAW_REPO_URL, manifestUrlFromRepo } from "./constants";
 export * from "./plugin-types";
 export * from "./official-manifest";
+export * from "./pinned-manifest";
+export { clearPluginModuleCache } from "./module";
 
 export type PluginEntry = {
   package: string;
@@ -230,6 +233,7 @@ export async function syncPluginsToOfficialManifest(pluginDir: string, manifestU
   for(const p of toInstall){
     await installPlugin(pluginDir, `${p.package}@${p.version}`);
   }
+  if(toInstall.length) clearPluginModuleCache(pluginDir);
 
   const priorityChanges: Array<{ package: string, priority: number }> = [];
   for(const [packageName, p] of Object.entries(official.plugins)){
@@ -260,3 +264,26 @@ export function getPluginFullOfType<T extends PluginType>(
   }));
 }
 
+
+// Installs exactly the versions a pinned manifest lists - upgrading or
+// downgrading - and applies its priorities. Unlike
+// syncPluginsToOfficialManifest, a newer installed version is replaced too:
+// every machine in a room has to run the same code. `install` is injectable
+// so tests don't need the npm registry.
+export async function syncPluginsToPinnedManifest(
+  pluginDir: string,
+  manifest: OfficialManifest,
+  install: (pluginDir: string, packageSpec: string) => Promise<void> = installPlugin,
+): Promise<{ installed: Array<PluginMismatch> }> {
+  const mismatches = comparePluginsToManifest(getInstalledPlugins(pluginDir), manifest);
+  for(const mismatch of mismatches){
+    await install(pluginDir, `${mismatch.package}@${mismatch.pinnedVersion}`);
+  }
+  if(mismatches.length) clearPluginModuleCache(pluginDir);
+  for(const [packageName, entry] of Object.entries(manifest.plugins)){
+    if(typeof entry.priority === "number"){
+      setPluginPriority(pluginDir, packageName, entry.priority);
+    }
+  }
+  return { installed: mismatches };
+}

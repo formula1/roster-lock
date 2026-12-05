@@ -5,13 +5,21 @@ import type { PluginEntry } from "./index";
 export type OfficialPluginEntry = { version: string; priority?: number };
 // Keyed by package name (rather than an array of {package, version}) so the
 // manifest can't represent the same package twice with conflicting values.
-export type OfficialManifest = { plugins: Record<string, OfficialPluginEntry> };
+export type OfficialManifest = {
+  plugins: Record<string, OfficialPluginEntry>,
+  // Plugin versions known to be bad, as semver ranges per package. Only the
+  // copy on the official repo's main branch is trusted for this: a relay can
+  // pin an older manifest commit, and that commit's own list may predate the
+  // problem (see pinned-manifest.ts).
+  revoked?: Record<string, Array<string>>,
+};
 
 const officialManifestSchema: ZodType<OfficialManifest> = z.object({
   plugins: z.record(z.string(), z.object({
     version: z.string(),
     priority: z.number().optional(),
   })),
+  revoked: z.record(z.string(), z.array(z.string())).optional(),
 });
 
 export async function fetchOfficialManifest(url: string): Promise<OfficialManifest> {
