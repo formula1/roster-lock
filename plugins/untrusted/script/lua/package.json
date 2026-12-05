@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/untrusted-lua",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "description": "Run lua in an untrusted environment",
   "repository": {
     "type": "git",
