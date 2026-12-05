@@ -1,5 +1,4 @@
-import { MessageBridge, createKeyedRateGate } from "@roster-lock/utils";
-import { isDeepStrictEqual } from "node:util";
+import { MessageBridge, createKeyedRateGate, compareJSON } from "@roster-lock/utils";
 
 type UserPublicKey = string;
 export type RoomUser = { bridge: MessageBridge, publicKey: UserPublicKey };
@@ -68,7 +67,7 @@ function waitForError(user: MessageBridge) {
 async function keepPing(user: MessageBridge, abortSignal: AbortSignal) {
   while (!abortSignal.aborted) {
     const result = await Promise.race([
-      user.sendRequest("ping", {}),
+      user.sendRequest("ping", "ping"),
       delay(PING_TIMEOUT).then(() => { throw new Error("Ping timed out"); }),
     ]);
     if (result !== "pong") throw new Error("Invalid Response");
@@ -103,7 +102,9 @@ async function runRoom(users: Array<RoomUser>) {
       userFinals = final;
       return;
     }
-    if (!isDeepStrictEqual(userFinals, final)) {
+    // compareJSON (canonical stringify) rather than a deep-equal: it's the
+    // same rule relay-server-cf uses, and it treats -0 and 0 as equal.
+    if (!compareJSON(userFinals, final)) {
       userFinals = INVALID_FINAL;
       throw new Error("Final Selection Mismatch");
     }
