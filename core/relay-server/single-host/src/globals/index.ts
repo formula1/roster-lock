@@ -63,6 +63,20 @@ export function getInitialAdminPassword(): string | undefined {
   return process.env.INITIAL_ADMIN_PASSWORD || undefined;
 }
 
+// Optional: a full commit hash of the official roster-lock repo. Every room
+// created while it's set pins it (RoomConfig.pluginManifestCommit), and
+// machines install the plugin versions listed in that commit's
+// plugin-manifest.json. Only a full hash: a branch would move, and a short
+// hash could become ambiguous.
+export function getPluginManifestCommit(): string | null {
+  const commit = process.env.PLUGIN_MANIFEST_COMMIT;
+  if (!commit) return null;
+  if (!/^[0-9a-f]{40}$/.test(commit)) {
+    throw new Error(`PLUGIN_MANIFEST_COMMIT must be a full 40-character lowercase commit hash, got "${commit}"`);
+  }
+  return commit;
+}
+
 export function getPort(): number {
   return Number.parseInt(process.env.PORT || "8787", 10);
 }

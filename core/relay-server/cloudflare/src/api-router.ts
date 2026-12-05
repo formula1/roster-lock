@@ -4,6 +4,8 @@ import { Env } from './types';
 import { app as adminRouter, adminApiKey, jwtSecret, oauthIssuer } from './admin';
 import { app as matchmakerRouter } from './version-1/router/matchmaker';
 import { app as roomRouter } from './version-1/router/room';
+import { pluginManifestCommit } from './plugin-manifest';
+import type { RelayPluginManifest } from '@roster-lock/types';
 
 // Everything under /api/v1: the admin and matchmaker routes, which don't
 // depend on the room protocol, and version-1's room routes.
@@ -21,6 +23,7 @@ app.use('*', async (c, next) => {
   if (!keysChecked) {
     if (!oauthIssuer(c.env)) jwtSecret(c.env);
     adminApiKey(c.env);
+    pluginManifestCommit(c.env);
     keysChecked = true;
   }
   await next();
@@ -29,6 +32,12 @@ app.use('*', async (c, next) => {
 // Health check
 app.get('/', (c) => {
   return c.json({ status: 'ok', service: 'roster-lock-relay' });
+});
+
+// The plugin pin new rooms will get - a match-agent syncs to it before
+// joining a queue, so installs don't eat into a room's connect timeouts.
+app.get('/plugin-manifest', (c) => {
+  return c.json({ commit: pluginManifestCommit(c.env) } satisfies RelayPluginManifest);
 });
 
 app.route('/admin', adminRouter);

@@ -2,7 +2,7 @@ import type { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { SIGNATURE_SYMMETRIC } from "@roster-lock/utils";
 import { RelayHarness, LocalAuthHarnessConfig } from "./harness.js";
 import {
-  generateMachineDef, registerMatchmaker, createRoom, connectMachineSocket,
+  generateMachineDef, registerMatchmaker, createRoom, connectMachineSocket, machineAuthParams,
   waitForBridgeEvent, waitForSocketClose, startFakeCoordinator,
 } from "./full-protocol-client.js";
 
@@ -25,6 +25,8 @@ export const CONFORMANCE_CONFIG: LocalAuthHarnessConfig = {
   jwtSecret: "c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1",
   initialAdmin: { username: "conformance-admin", password: "conformance-password" },
   adminApiKey: "a91e5c0da91e5c0da91e5c0da91e5c0da91e5c0da91e5c0da91e5c0da91e5c0d",
+  // Any full commit hash - relays only store and hand it out.
+  pluginManifestCommit: "0123456789abcdef0123456789abcdef01234567",
 };
 
 // Black-box checks that only assume "this thing answers the relay HTTP
@@ -142,6 +144,32 @@ export function runRelayConformanceSuite(harness: RelayHarness, api: Conformance
         expect(reason).toBe("completed");
       }
     }, 20_000);
+
+    it("hands out its plugin manifest commit, and pins it in each room for that room's machines only", async () => {
+      const relayRes = await fetch(`${baseUrl}/api/v1/plugin-manifest`);
+      expect(relayRes.status).toBe(200);
+      expect(await relayRes.json()).toEqual({ commit: CONFORMANCE_CONFIG.pluginManifestCommit });
+
+      const loginRes = await fetch(`${baseUrl}/api/v1/admin/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(CONFORMANCE_CONFIG.initialAdmin),
+      });
+      const { token: adminToken } = await loginRes.json() as { token: string };
+      const matchmakerKeys = await registerMatchmaker(baseUrl, adminToken, "conformance-plugin-pin");
+      const machine = await generateMachineDef("machine-pin", "Machine Pin");
+      const outsider = await generateMachineDef("machine-outsider", "Outsider");
+      const roomId = await createRoom(baseUrl, matchmakerKeys, [machine]);
+
+      const roomUrl = `${baseUrl}/api/v1/room/${roomId}/plugin-manifest`;
+      const roomRes = await fetch(`${roomUrl}?${await machineAuthParams(roomId, machine)}`);
+      expect(roomRes.status).toBe(200);
+      expect(await roomRes.json()).toEqual({ commit: CONFORMANCE_CONFIG.pluginManifestCommit });
+
+      const outsiderRes = await fetch(`${roomUrl}?${await machineAuthParams(roomId, outsider)}`);
+      expect(outsiderRes.status).toBe(403);
+      expect((await fetch(roomUrl)).status).toBe(403);
+    });
 
     it("rejects a coordinator whose webhook key isn't a derived HMAC key", async () => {
       const res = await fetch(`${baseUrl}/api/v1/room`, {

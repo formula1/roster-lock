@@ -21,5 +21,11 @@ export interface Env {
 
   INITIAL_ADMIN_USERNAME?: string;  // Optional: initial admin username (default: 'admin')
   INITIAL_ADMIN_PASSWORD?: string;  // Optional: initial admin password for bootstrap
+
+  // Optional: a full commit hash of the official roster-lock repo. Every
+  // room created while it's set pins it (RoomConfig.pluginManifestCommit),
+  // and machines install the plugin versions listed in that commit's
+  // plugin-manifest.json. See plugin-manifest.ts.
+  PLUGIN_MANIFEST_COMMIT?: string;
 }
 

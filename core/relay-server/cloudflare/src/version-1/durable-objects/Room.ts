@@ -24,6 +24,7 @@ const newRoomCaster: ZodType<RoomConfig> = z.object({
   coordinator: z.union([roomCoordinatorCaster, z.literal(false)]),
   roomId: z.string(),
   rosterConfigHash: z.string(),
+  pluginManifestCommit: z.string().nullable(),
   machines: z.array(z.object({
     machineId: z.string(),
     publicKey: z.string(),
@@ -141,6 +142,16 @@ export class Room {
         machineInfo.push({ ...roomMachine, connected: true, connectedAt: attachment.connectedAt });
       }
       return c.json(machineInfo);
+    });
+
+    // The room's plugin pin, fixed when the room was created
+    this.app.get('/plugin-manifest', async (c) => {
+      const config = await this.state.storage.get<RoomConfig>('config');
+      if(!config) return c.json({ error: 'Room not found' }, 404);
+      const url = new URL(c.req.url);
+      const machine = await validateAuthFromSearch(url.searchParams, config, 'room-ws');
+      if(!machine) return c.json({ error: 'Invalid token' }, 403);
+      return c.json({ commit: config.pluginManifestCommit ?? null });
     });
 
     // WebSocket upgrade

@@ -15,6 +15,7 @@ export const app = new Hono<{ Bindings: Env }>();
 
 import { RoomMachine, RoomCoordinator } from '../types';
 import { roomCoordinatorCaster } from './coordinator';
+import { pluginManifestCommit } from '../../plugin-manifest';
 type CreateRoomBody = {
   rosterConfig: any;
 
@@ -99,6 +100,7 @@ app.post('/', async (c)=> {
       roomId,
       rosterConfigHash: full_hashBuffer,
       machines: body.machines,
+      pluginManifestCommit: pluginManifestCommit(c.env),
     } satisfies RoomConfig),
   });
 
@@ -155,6 +157,27 @@ app.get('/:roomId/machines', async (c) => {
       headers: c.req.raw.headers,
     }) as unknown as Response;
 
+  }catch(e){
+    if(e instanceof HTTPError){
+      return c.json({ error: e.message }, e.statusCode);
+    }
+    return c.json({ error: 'Internal Server Error' }, 500);
+  }
+});
+
+// The room's plugin pin (authenticated machine only, like /machines)
+app.get('/:roomId/plugin-manifest', async (c) => {
+  try {
+    const roomId = c.req.param('roomId');
+    await ensureRoomExists(c.env.DB, roomId);
+    const room = c.env.ROOM.get(c.env.ROOM.idFromName(roomId));
+
+    const url = new URL(c.req.url);
+    url.pathname = '/plugin-manifest';
+
+    return room.fetch(url, {
+      headers: c.req.raw.headers,
+    }) as unknown as Response;
   }catch(e){
     if(e instanceof HTTPError){
       return c.json({ error: e.message }, e.statusCode);

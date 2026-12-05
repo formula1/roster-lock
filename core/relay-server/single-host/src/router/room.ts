@@ -1,12 +1,12 @@
 import { ServerResponse } from "http";
 import { z, ZodType } from "zod";
-import { RoomConfig, RoomMachine, RoomCoordinator } from "@roster-lock/types";
+import { RoomConfig, RoomMachine, RoomCoordinator, RelayPluginManifest } from "@roster-lock/types";
 import { SIGNATURE_ASYMMETRIC, createShaFromJSON } from "@roster-lock/utils";
 import { jsonBody, HTTPError, HTTPRequestHandler } from "../utils/http-router";
 import { WebSocketHandlerCallback } from "../utils/websocket-router";
 import { matchmakersModel, roomStatsModel } from "../models";
 import { messageQueue } from "../message-queue";
-import { getServerId } from "../globals";
+import { getServerId, getPluginManifestCommit } from "../globals";
 import { RoomManager_MessageQueue } from "../room";
 import { validateAuthFromSearch } from "../room/auth";
 
@@ -95,6 +95,7 @@ export const createRoom: HTTPRequestHandler = async ({ req, res }, params, next)
       roomId,
       rosterConfigHash: fullHash,
       machines: body.machines,
+      pluginManifestCommit: getPluginManifestCommit(),
     };
     // Create the in-memory room first - if this fails, we don't want an
     // orphaned room-stats record.
@@ -131,6 +132,29 @@ export const getMachines: HTTPRequestHandler = async ({ req, res }, params, next
     if (!machine) throw new HTTPError(403, "Invalid token");
 
     return sendJSON(res, 200, await roomManager.getMachines(roomId));
+  } catch (e) {
+    next(e);
+  }
+};
+
+// The plugin pin new rooms will get - a match-agent syncs to it before
+// joining a queue, so installs don't eat into a room's connect timeouts.
+export const getPluginManifest: HTTPRequestHandler = async ({ res }, _params, next) => {
+  try {
+    return sendJSON(res, 200, { commit: getPluginManifestCommit() } satisfies RelayPluginManifest);
+  } catch (e) {
+    next(e);
+  }
+};
+
+// The room's own pin, fixed when it was created (authenticated machine only, like /machines).
+export const getRoomPluginManifest: HTTPRequestHandler = async ({ res }, params, next) => {
+  try {
+    const config = await roomManager.getConfig(params.params.roomId);
+    if (!config) throw new HTTPError(404, "Room not found");
+    const machine = await validateAuthFromSearch(params.url.searchParams, config, "room-ws");
+    if (!machine) throw new HTTPError(403, "Invalid token");
+    return sendJSON(res, 200, { commit: config.pluginManifestCommit ?? null } satisfies RelayPluginManifest);
   } catch (e) {
     next(e);
   }
