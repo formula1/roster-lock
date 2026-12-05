@@ -1,6 +1,6 @@
 import { RosterLockV1Config } from "../../lock";
 
-import { UserSelection } from "../shared";
+import { UserSelection, GameControlledSelections } from "../shared";
 
 export type RosterLockV1SyncDLRequestClientToAgent = {
   relay: {
@@ -16,4 +16,7 @@ export type RosterLockV1SyncDLRequestClientToAgent = {
   // Keyed by local player index on this machine (0-based) - a machine with
   // multiple local players (e.g. 2 controllers) submits one entry per player.
   playerSelections: Record<number, UserSelection>,
+  // Required when the lock has any "game-controlled" piece type - see
+  // GameControlledSelections. Every machine in the room must pass the same value.
+  gameControlledSelections?: GameControlledSelections,
 };
