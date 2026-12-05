@@ -1,6 +1,5 @@
 {
   "name": "@roster-lock/relay-admin",
-  "private": true,
   "version": "0.1.0",
   "description": "The relay server's admin pages: createRelayAdmin() for a host app to mount, and the relay's own standalone admin client (src/standalone) that it serves",
   "type": "module",
