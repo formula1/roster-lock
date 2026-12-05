@@ -33,7 +33,7 @@ COPY core/relay-server/client-admin/package.json core/relay-server/client-admin/
 # Installs @roster-lock/utils (builds it via its own "prepare" script),
 # the cloudflare relay-server's own deps (including wrangler's postinstall
 # fetch of the workerd binary it needs to run), and the admin client's deps.
-RUN pnpm install --filter @roster-lock/relay-server-cloudflare... --filter @roster-lock/relay-client... --frozen-lockfile
+RUN pnpm install --filter @roster-lock/relay-server-cloudflare... --filter @roster-lock/relay-admin... --frozen-lockfile
 
 # Now bring in the rest of the relay-server source (tests, client, etc).
 # core/utils doesn't need a second copy: package.json/tsconfig/src are already
@@ -46,6 +46,12 @@ WORKDIR /app/core/relay-server/cloudflare
 
 # Build the admin React client so wrangler's static asset binding (which
 # points at ../client-admin/dist) has something real to serve.
+# Pass VITE_OAUTH_ISSUER (and VITE_OAUTH_CLIENT_ID, default "relay-admin")
+# when the relay runs with OAUTH_ISSUER, so admins sign in there; unset
+# builds the username/password login. Vite reads them from the environment.
+ARG VITE_OAUTH_ISSUER=""
+ARG VITE_OAUTH_CLIENT_ID=""
+ENV VITE_OAUTH_ISSUER=$VITE_OAUTH_ISSUER VITE_OAUTH_CLIENT_ID=$VITE_OAUTH_CLIENT_ID
 RUN pnpm run build:client
 
 # Expose port

@@ -20,7 +20,7 @@ const MIME_TYPES: Record<string, string> = {
   ".map": "application/json; charset=utf-8",
 };
 
-// Serves the built @roster-lock/relay-client (React admin UI) from
+// Serves the built @roster-lock/relay-admin standalone client (React admin UI) from
 // `distDir`. Any request that doesn't hit a real file falls back to
 // index.html, same as wrangler's [assets] binding does for relay-server's
 // Cloudflare build, so react-router's client-side routes survive a hard
