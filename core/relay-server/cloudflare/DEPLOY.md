@@ -30,79 +30,82 @@ built utils code into the uploaded Worker script, the same way it inlines
    (Workers Scripts: Edit, D1: Edit permissions).
 3. `pnpm install` from the repo root.
 
+## Your deployment's config
+
+`wrangler.toml` here is the development config (`wrangler dev`, the Docker
+image). A real deployment brings its own: either add an `[env.<name>]` to a
+copy of it, or keep a separate config file and pass it with `--config`.
+Roster Lock's own production config lives in the website repo
+(`deploy/match-lock/relay-server.wrangler.toml`), whose deploy script copies
+it next to this package and runs `wrangler deploy --config` - nothing about
+that deployment is in this repo.
+
+Whichever you choose, wrangler environments and separate configs don't
+inherit this file's `[vars]` or bindings, so declare them all: the `ROOM`
+Durable Object (with its `[[migrations]]`), the `DB` D1 database, the
+`CLIENT_ASSETS` assets binding (`directory = "../client-admin/dist"`,
+`not_found_handling = "single-page-application"`) and `ENVIRONMENT =
+"production"`.
+
 ## One-time setup
 
-### 1. Create the production D1 database
+### 1. Create the D1 database
 
 ```sh
 cd core/relay-server/cloudflare
-npx wrangler d1 create roster-lock-db-production
+npx wrangler d1 create <your-relay-db>
 ```
 
-Copy the returned `database_id` into `wrangler.toml` under
-`[[env.production.d1_databases]]` (it's currently a blank placeholder).
-
-Apply the schema to the new remote database:
+Put the returned `database_id` in your config's `[[d1_databases]]` (binding
+`DB`), then apply the schema:
 
 ```sh
-npx wrangler d1 execute roster-lock-db-production --env production --remote \
+npx wrangler d1 execute <your-relay-db> --config <your-config> --remote \
   --file=./src/version-1/schema/tables.sql
 ```
 
-### 2. Move secrets out of `wrangler.toml`
+### 2. Choose how admins sign in
 
-`wrangler.toml` is committed to git and currently hardcodes `JWT_SECRET`,
-`INITIAL_ADMIN_USERNAME`, and `INITIAL_ADMIN_PASSWORD` (`hello`/`world`) under the top-level `[vars]`. That's
-fine for local dev, but two things to fix before going to production:
-
-- **Named environments don't inherit top-level `[vars]`.** As written,
-  `[env.production]` only sets `ENVIRONMENT` — the other three vars would be
-  `undefined` in the deployed production Worker.
-- Secrets shouldn't live in plaintext in git regardless. Use `wrangler secret`
-  instead, which stores them encrypted server-side per environment:
+- **An OAuth issuer** (what Roster Lock does): set `OAUTH_ISSUER` (https) in
+  your config's vars. Admins are the accounts the issuer's userinfo reports
+  as role `"admin"`; `/api/v1/admin/*` 404s, and `JWT_SECRET` /
+  `INITIAL_ADMIN_*` aren't used. Register the admin client with the issuer
+  (redirect URI `https://<relay-host>/oauth/callback`) and build it against
+  the issuer: `VITE_OAUTH_ISSUER=<issuer> [VITE_OAUTH_CLIENT_ID=<id>] pnpm
+  run build:client` (the client id defaults to `relay-admin`).
+- **The relay's own accounts**: set these as secrets, never in the config
+  file:
 
 ```sh
-npx wrangler secret put JWT_SECRET --env production
-npx wrangler secret put INITIAL_ADMIN_USERNAME --env production
-npx wrangler secret put INITIAL_ADMIN_PASSWORD --env production
+npx wrangler secret put JWT_SECRET --config <your-config>
+npx wrangler secret put INITIAL_ADMIN_USERNAME --config <your-config>
+npx wrangler secret put INITIAL_ADMIN_PASSWORD --config <your-config>
 ```
 
 In production (`ENVIRONMENT = "production"`), `JWT_SECRET` must be 64 hex
-characters (32 bytes). Generate it with `openssl rand -hex 32`. Any other
-format makes admin login fail; outside production it only logs a warning
-(see `core/utils/README.md`, "Symmetric signing keys").
+characters (32 bytes): `openssl rand -hex 32`. Any other format makes admin
+login fail; outside production it only logs a warning (see
+`core/utils/README.md`, "Symmetric signing keys").
 
-Once these are set as secrets, remove them from `[env.production.vars]` in
-`wrangler.toml` (leave `ENVIRONMENT = "production"` as a plain var). Rotate
-the JWT secret rather than reusing the dev values checked
-into git.
+Optionally, `ADMIN_API_KEY` (64 hex characters, a secret too) is a bearer
+key scripts can use on `/api/v1/matchmaker` in either mode.
 
 ## Deploying
 
 ```sh
 cd core/relay-server/cloudflare
-pnpm run deploy:production
+pnpm run build:client
+npx wrangler deploy --config <your-config>
 ```
 
-This runs `build:client` (React admin client) then `wrangler deploy --env production`.
-
-For a staging/dev deploy against the default (non-`production`) environment:
-
-```sh
-pnpm run deploy
-```
-
-Note the default environment's `[[d1_databases]]` entry currently uses a
-placeholder `database_id` meant for local persistence — create a separate
-real D1 database for it if you intend to use this environment as a live
-staging deploy rather than just `wrangler dev`.
+`pnpm run deploy` deploys this development config as-is - only useful for a
+throwaway test worker (its D1 `database_id` is a local placeholder).
 
 ## Verifying
 
 ```sh
-npx wrangler tail --env production   # stream logs
+npx wrangler tail --config <your-config>   # stream logs
 ```
 
 Hit the deployed URL (shown after `wrangler deploy`) and confirm the API and
-static admin client both respond, then log in with the bootstrap admin
-credentials and rotate the password.
+the admin client both respond, then sign in as an admin.
