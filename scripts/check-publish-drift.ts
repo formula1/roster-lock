@@ -6,26 +6,36 @@
 // depend on it keep pinning its old version (workspace:* becomes an exact
 // version at publish time).
 //
-// For every public @roster-lock package whose current version is on npm:
-//   - CHANGED: files that ship have changed in git since that version was
-//     published (renames, tests, test/lint config and deploy-only files are
-//     ignored). Needs a version bump. Exits 1.
-//   - STALE PIN: the published copy pins an internal dependency at an older
-//     version than the workspace has. Only a problem if it needs something
-//     newer (a fix, a new API) - bump and republish it if so. Informational.
+// Policy: every published package pins the latest version of every other
+// roster-lock package. For every public @roster-lock package:
+//   - SPECIFIER: an internal dependency not written as "workspace:*" (a
+//     range like workspace:^ can keep resolving to an older version).
+//   - CHANGED: its current version is on npm, but files that ship have
+//     changed in git since it was published (renames, tests, test/lint config
+//     and deploy-only files are ignored). Needs a version bump.
+//   - STALE: its current version is on npm, but that published copy pins an
+//     internal dependency at a version the workspace has moved past - or one
+//     that will move when its own pending bump publishes. Needs a republish.
 // Packages whose current version isn't on npm yet are fine: publishing them
-// picks up current code and current dependency versions.
+// picks up current code and current dependency versions. Any finding exits 1.
 //
-// Usage: npx tsx scripts/check-publish-drift.ts
+// Usage:
+//   npx tsx scripts/check-publish-drift.ts         report
+//   npx tsx scripts/check-publish-drift.ts --fix   patch-bump every STALE package,
+//                                                  repeating until nothing is stale
+//                                                  (CHANGED ones need a human to pick
+//                                                  patch or minor, so they're only reported)
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
 const ROOT = resolve(__dirname, "..");
 const SCOPE = "@roster-lock/";
 
 type Pkg = { name: string, dir: string, version: string, deps: Record<string, string> };
+
+const FIX = process.argv.includes("--fix");
 
 function git(args: Array<string>): string {
   return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
@@ -99,33 +109,75 @@ function shippedChangesSince(pkg: Pkg, time: string): Array<string> {
   });
 }
 
-const packages = workspacePackages();
-const local = new Map(packages.map((pkg) => [pkg.name, pkg.version]));
-let changedCount = 0;
+function patchBump(pkg: Pkg): string {
+  const [major, minor, patch] = pkg.version.split(".").map((part) => Number.parseInt(part, 10));
+  const next = `${major}.${minor}.${patch + 1}`;
+  const file = join(ROOT, pkg.dir, "package.json");
+  const text = readFileSync(file, "utf8");
+  const old = `"version": "${pkg.version}"`;
+  if(!text.includes(old)) throw new Error(`Can't find ${old} in ${file}`);
+  writeFileSync(file, text.replace(old, `"version": "${next}"`));
+  return next;
+}
 
-for(const pkg of packages.sort((a, b) => a.name.localeCompare(b.name))){
-  const info = published(pkg.name, pkg.version);
-  if(!info){
-    console.log(`  new      ${pkg.name}@${pkg.version} - not on npm yet, will publish`);
-    continue;
-  }
-  const changed = shippedChangesSince(pkg, info.time);
-  if(changed.length){
-    changedCount++;
-    console.log(`  CHANGED  ${pkg.name}@${pkg.version} - published ${info.time}, needs a version bump:`);
-    for(const file of changed.slice(0, 10)) console.log(`             ${file}`);
-    if(changed.length > 10) console.log(`             ... and ${changed.length - 10} more`);
-  }
-  for(const [dep, pinned] of Object.entries(info.dependencies)){
-    if(!dep.startsWith(SCOPE)) continue;
-    const current = local.get(dep);
-    if(current && pinned !== current){
-      console.log(`  stale    ${pkg.name}@${pkg.version} pins ${dep}@${pinned} (workspace has ${current})`);
+const packages = workspacePackages().sort((a, b) => a.name.localeCompare(b.name));
+const local = new Map(packages.map((pkg) => [pkg.name, pkg.version]));
+const publishedInfo = new Map(packages.map((pkg) => [pkg.name, published(pkg.name, pkg.version)]));
+let problems = 0;
+
+for(const pkg of packages){
+  for(const [dep, spec] of Object.entries(pkg.deps)){
+    if(dep.startsWith(SCOPE) && spec !== "workspace:*"){
+      problems++;
+      console.log(`  SPECIFIER ${pkg.name} depends on ${dep} as "${spec}" - use "workspace:*"`);
     }
   }
 }
 
-console.log(changedCount
-  ? `\n${changedCount} package(s) changed since their current version was published - bump them before publishing.`
-  : "\nNo package has unpublished changes under an already-published version.");
-process.exitCode = changedCount ? 1 : 0;
+for(const pkg of packages){
+  const info = publishedInfo.get(pkg.name);
+  if(!info) continue;
+  const changed = shippedChangesSince(pkg, info.time);
+  if(changed.length){
+    problems++;
+    console.log(`  CHANGED   ${pkg.name}@${pkg.version} - published ${info.time}, needs a version bump:`);
+    for(const file of changed.slice(0, 10)) console.log(`              ${file}`);
+    if(changed.length > 10) console.log(`              ... and ${changed.length - 10} more`);
+  }
+}
+
+// Stale pins cascade: republishing a package changes its version, which
+// makes every published package pinning it stale too - so repeat until
+// nothing changes (with --fix applying each bump as it goes).
+for(let round = 1, moved = true; moved; round++){
+  moved = false;
+  for(const pkg of packages){
+    const info = publishedInfo.get(pkg.name);
+    if(!info) continue;
+    const stale = Object.entries(info.dependencies)
+      .filter(([dep, pinned]) => dep.startsWith(SCOPE) && local.has(dep) && pinned !== local.get(dep))
+      .map(([dep, pinned]) => `${dep}@${pinned} -> ${local.get(dep)}`);
+    if(!stale.length) continue;
+    if(FIX){
+      const next = patchBump(pkg);
+      console.log(`  bumped    ${pkg.name} ${pkg.version} -> ${next} (pinned ${stale.join(", ")})`);
+      pkg.version = next;
+      local.set(pkg.name, next);
+      publishedInfo.set(pkg.name, null);
+      moved = true;
+    } else {
+      problems++;
+      console.log(`  STALE     ${pkg.name}@${pkg.version} pins ${stale.join(", ")}`);
+      publishedInfo.set(pkg.name, null);
+    }
+  }
+}
+
+for(const pkg of packages){
+  if(!publishedInfo.get(pkg.name) && !published(pkg.name, pkg.version)) console.log(`  new       ${pkg.name}@${pkg.version} - will publish`);
+}
+
+console.log(problems
+  ? `\n${problems} problem(s) - fix them before publishing${FIX ? "" : " (--fix patch-bumps STALE packages)"}.`
+  : "\nEvery package is publishable and every published package pins the latest of the others.");
+process.exitCode = problems ? 1 : 0;
