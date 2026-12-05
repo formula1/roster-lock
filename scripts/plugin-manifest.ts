@@ -15,7 +15,7 @@ const PLUGIN_ROOTS = ["plugins/download", "plugins/untrusted"];
 const MANIFEST_PATH = pathJoin(__root, "plugin-manifest.json");
 
 type OfficialPluginEntry = { version: string; priority?: number };
-type OfficialManifest = { plugins: Record<string, OfficialPluginEntry> };
+type OfficialManifest = { plugins: Record<string, OfficialPluginEntry>, revoked?: Record<string, Array<string>> };
 
 async function* findPackagesInFolder(folderPath: string): AsyncGenerator<string> {
   const stat = await fsStat(folderPath);
@@ -64,8 +64,14 @@ Promise.resolve().then(async () => {
     }
   }
 
+  // `revoked` is maintained by hand (semver ranges of known-bad versions per
+  // package - machines refuse a relay-pinned commit that pins one), so keep
+  // whatever the current file has.
+  const existing: Partial<OfficialManifest> = await readFile(MANIFEST_PATH, "utf8")
+    .then((text) => JSON.parse(text), () => ({}));
   const manifest: OfficialManifest = {
     plugins: Object.fromEntries(Object.entries(plugins).sort(([a], [b]) => a.localeCompare(b))),
+    revoked: existing.revoked ?? {},
   };
 
   await writeFile(MANIFEST_PATH, JSON.stringify(manifest, null, 2) + "\n");
