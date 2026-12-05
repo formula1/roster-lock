@@ -18,6 +18,7 @@ export async function syncDownloadOverHTTP(
     machine,
     rosterConfig,
     playerSelections,
+    gameControlledSelections,
   }: RosterLockV1SyncDLRequestUserToClient,
   matchAgentAuth: string,
   matchAgentUrl: string | URL = ROSTERLOCK_MATCH_AGENT_URL,
@@ -43,6 +44,7 @@ export async function syncDownloadOverHTTP(
       machine: { timestamp, publicKey: machine.keys.publicKey, signature },
       rosterConfig,
       playerSelections,
+      gameControlledSelections,
     } satisfies RosterLockV1SyncDLRequestClientToAgent
   });
 
