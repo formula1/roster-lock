@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { ROSTERLOCK_V1_CASTER_JSONSCHEMA, validatePieceDefinition } from "@roster-lock/shared";
+import { fitSelectionToStrategies, ROSTERLOCK_V1_CASTER_JSONSCHEMA, validatePieceDefinition } from "@roster-lock/shared";
 import { RosterLockV1Config } from "@roster-lock/types";
 import { resolveDraftPath, readDraft, writeDraft } from "../../lib/draft-io";
 import { withDraftOption } from "../../lib/cli-options";
@@ -44,6 +44,9 @@ export const addPieceTypeCommand = withDraftOption(new Command("add-piece-type")
     draft.stagedLock.engine.pieceDefinitions[pieceType] = definition;
     draft.stagedLock.rosters[pieceType] ??= [];
     validatePieceDefinition(pieceType, definition, draft.stagedLock.engine);
+    // A strategy change can leave the old selection config behind (e.g.
+    // "unselectable" on a piece that's now shared) - fit it, as the GUI does.
+    draft.stagedLock = fitSelectionToStrategies(draft.stagedLock);
     ROSTERLOCK_V1_CASTER_JSONSCHEMA.cast(draft.stagedLock);
 
     writeDraft(draftPath, draft);
