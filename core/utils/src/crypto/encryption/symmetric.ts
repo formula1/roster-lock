@@ -1,5 +1,6 @@
 import { uint8ArrayToHex, hexToUint8Array, strToBuffer } from "../../string";
 import { canonicalJSONStringify } from "../../JSON";
+import { createShaFromBuffer } from "../sha";
 
 export type SymmetricEncryptionKey = string & { readonly __brand: "EncryptionKey" };
 
@@ -37,16 +38,25 @@ export async function encryptValue(
     strToBuffer(valueString)
   );
 
-  // Return: iv:encrypted (both as hex)
-  return `${uint8ArrayToHex(iv)}:${uint8ArrayToHex(new Uint8Array(encryptedBuffer))}`;
+  // Return: iv:encrypted:keyCommitment (all hex)
+  const keyCommitment = await createShaFromBuffer(keyData);
+  return `${uint8ArrayToHex(iv)}:${uint8ArrayToHex(new Uint8Array(encryptedBuffer))}:${keyCommitment}`;
 }
 
+// AES-GCM isn't key-committing: a ciphertext can be built that decrypts under
+// two different keys. Since ciphertexts are used as commit-reveal commitments,
+// each one carries sha256(key) so only the committed key is accepted.
 export async function decryptValue(
   masterKey: SymmetricEncryptionKey,
   encryptedData:  string,
 ): Promise<unknown> {
-  const [ivHex, encryptedHex] = encryptedData.split(':');
+  const parts = encryptedData.split(':');
+  if(parts.length !== 3) throw new Error("Encrypted value must be iv:ciphertext:keyCommitment");
+  const [ivHex, encryptedHex, keyCommitment] = parts;
   const keyData = hexToUint8Array(masterKey);
+  if(await createShaFromBuffer(keyData) !== keyCommitment.toLowerCase()){
+    throw new Error("Key does not match the ciphertext's key commitment");
+  }
   const iv = hexToUint8Array(ivHex);
   const encrypted = hexToUint8Array(encryptedHex);
 
