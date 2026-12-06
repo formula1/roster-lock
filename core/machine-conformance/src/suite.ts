@@ -1,5 +1,5 @@
 import type { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { webcrypto } from "node:crypto";
+import { createHash, webcrypto } from "node:crypto";
 import { SIGNATURE_ASYMMETRIC, ENCRYPT_SYMMETRIC, canonicalJSONStringify, hexToUint8Array } from "@roster-lock/utils";
 
 import { AdapterClient, AdapterCommand, OpResult } from "./adapter-client.js";
@@ -126,16 +126,24 @@ export function runMachineConformanceSuite(adapter: AdapterCommand, api: Machine
         await expectSameAsReference("aesGcmDecrypt", { key: ENCRYPT_SYMMETRIC.generateKey(), ciphertext });
       });
 
+      check("fails to decrypt when the key commitment doesn't match", "aesGcmDecrypt", async () => {
+        const key = ENCRYPT_SYMMETRIC.generateKey();
+        const [ivHex, bodyHex] = (await ENCRYPT_SYMMETRIC.encryptValue(key, { a: 1 })).split(":");
+        const wrongCommitment = createHash("sha256").update(hexToUint8Array(ENCRYPT_SYMMETRIC.generateKey())).digest("hex");
+        await expectSameAsReference("aesGcmDecrypt", { key, ciphertext: `${ivHex}:${bodyHex}:${wrongCommitment}` });
+      });
+
       // Encryption uses a fresh IV, so outputs can't be compared directly.
-      // Instead: the format must be hex(iv):hex(ciphertext||tag), and the
-      // plaintext under it must be exactly the canonical JSON bytes.
-      check("encrypts canonical JSON in the iv:ciphertext format", "aesGcmEncrypt", async () => {
+      // Instead: the format must be hex(iv):hex(ciphertext||tag):hex(sha256(key)),
+      // and the plaintext under it must be exactly the canonical JSON bytes.
+      check("encrypts canonical JSON in the iv:ciphertext:keyCommitment format", "aesGcmEncrypt", async () => {
         for(const { name, value } of JSON_VALUES){
           const key = ENCRYPT_SYMMETRIC.generateKey();
           const result = await client.call("aesGcmEncrypt", { key, value });
           if(!result.ok) throw new Error(`${name}: adapter failed: ${result.error}`);
-          expect(result.output, name).toMatch(/^[0-9a-f]{24}:[0-9a-f]{32,}$/);
-          const [ivHex, bodyHex] = result.output.split(":");
+          expect(result.output, name).toMatch(/^[0-9a-f]{24}:[0-9a-f]{32,}:[0-9a-f]{64}$/);
+          const [ivHex, bodyHex, keyCommitment] = result.output.split(":");
+          expect(keyCommitment, name).toBe(createHash("sha256").update(hexToUint8Array(key)).digest("hex"));
           const cryptoKey = await webcrypto.subtle.importKey("raw", hexToUint8Array(key), { name: "AES-GCM" }, false, ["decrypt"]);
           const plaintext = await webcrypto.subtle.decrypt(
             { name: "AES-GCM", iv: hexToUint8Array(ivHex) }, cryptoKey, hexToUint8Array(bodyHex),
