@@ -75,11 +75,16 @@ describe("selection config must fit the engine's selectionStrategy", () => {
 });
 
 describe("fitSelectionToStrategies", () => {
-  it("gives mandatory and on-demand pieces the unselectable placeholder", () => {
+  it("leaves mandatory and on-demand pieces with no selection config", () => {
     for(const strategy of ["mandatory", "on demand"] as const){
-      const fitted = fitSelectionToStrategies(lockWith(strategy, NORMAL));
-      expect(fitted.selection.piece["stage"]).toEqual({ type: "unselectable" });
-      expect(errorsOf(fitted)).toEqual([]);
+      for(const fitted of [
+        fitSelectionToStrategies(lockWith(strategy)),
+        fitSelectionToStrategies(lockWith(strategy, NORMAL)),
+        fitSelectionToStrategies(lockWith(strategy, { type: "unselectable" })),
+      ]){
+        expect("stage" in fitted.selection.piece).toBe(false);
+        expect(errorsOf(fitted)).toEqual([]);
+      }
     }
   });
 

@@ -5,7 +5,8 @@ type PieceSelections = RosterLockV1Config["selection"]["piece"];
 
 // Each piece type's selection config has to fit its engine selectionStrategy:
 // - "mandatory" / "on demand" pieces are never selected, so they have no
-//   selection config, or the editor's "unselectable" placeholder.
+//   selection config (the editor leaves it empty); the legacy "unselectable"
+//   placeholder is still accepted.
 // - "shared" / "personal" pieces are selected, so they need a real one
 //   (runSelection throws "Missing selection config" otherwise), and it can't
 //   be "unselectable".

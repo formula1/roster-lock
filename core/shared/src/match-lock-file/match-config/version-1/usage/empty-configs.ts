@@ -62,9 +62,10 @@ export const EMPTY_PIECE_META: SelectionPieceMeta<JSONShallowObject> = {
 
 // Brings each piece type's selection config in line with its engine
 // selectionStrategy, the same way the editor GUI does as you edit: mandatory
-// and on-demand pieces get the "unselectable" placeholder, and shared or
-// personal pieces with no config (or the placeholder) get an empty "normal"
-// config to fill in. Real configs on selectable pieces are left alone.
+// and on-demand pieces are never selected, so their selection config is
+// removed (left empty), and shared or personal pieces with no config (or the
+// legacy "unselectable" placeholder) get an empty "normal" config to fill in.
+// Real configs on selectable pieces are left alone.
 // Editing tools call this after changing a strategy, so the lock still
 // passes the selectionMatchesStrategy check.
 export function fitSelectionToStrategies(lock: RosterLockV1Config): RosterLockV1Config {
@@ -73,7 +74,7 @@ export function fitSelectionToStrategies(lock: RosterLockV1Config): RosterLockV1
     const unselectable = definition.selectionStrategy === "mandatory" || definition.selectionStrategy === "on demand";
     const current = piece[pieceType];
     if(unselectable){
-      if(current?.type !== "unselectable") piece[pieceType] = cloneJSON(EMPTY_ROSTER_UNSELECTABLE_SELECTION);
+      delete piece[pieceType];
     } else if(!current || current.type === "unselectable"){
       piece[pieceType] = cloneJSON(EMPTY_ROSTER_NORMAL_SELECTION);
     }
