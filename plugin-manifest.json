@@ -35,6 +35,10 @@
     "@roster-lock/dl-protocol-torrent": {
       "version": "1.0.1"
     },
+    "@roster-lock/game-launcher-ikemen-go": {
+      "version": "2.0.1",
+      "priority": 0
+    },
     "@roster-lock/untrusted-config-json": {
       "version": "1.0.0"
     },

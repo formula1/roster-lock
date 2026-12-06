@@ -11,7 +11,7 @@ import { resolve as pathResolve, join as pathJoin } from "node:path";
 import { PLUGIN_TYPES } from "@roster-lock/plugin-runtime";
 
 const __root = pathResolve(__dirname, "..");
-const PLUGIN_ROOTS = ["plugins/download", "plugins/untrusted"];
+const PLUGIN_ROOTS = ["plugins/download", "plugins/untrusted", "plugins/game-launcher"];
 const MANIFEST_PATH = pathJoin(__root, "plugin-manifest.json");
 
 type OfficialPluginEntry = { version: string; priority?: number };
@@ -45,6 +45,13 @@ Promise.resolve().then(async () => {
     for await (const packageDir of findPackagesInFolder(pathJoin(__root, pluginRoot))) {
       const packageJsonPath = pathJoin(packageDir, "package.json");
       const packageJson = JSON.parse(await readFile(packageJsonPath, "utf8"));
+
+      // Machines install from npm, which private packages never reach
+      // (e.g. game-launcher-headless, a test fixture).
+      if (packageJson.private) {
+        console.warn(`${packageDir} is private - skipping`);
+        continue;
+      }
 
       const pluginType = packageJson["roster-lock"]?.pluginType;
       if (!pluginType) {
