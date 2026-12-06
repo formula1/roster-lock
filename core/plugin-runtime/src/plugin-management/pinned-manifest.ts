@@ -7,6 +7,11 @@ import { OFFICIAL_RAW_REPO_URL } from "./constants";
 // all run the same code. The relay only supplies the hash - the machine
 // fetches the file from the official repo itself, so a relay can't point it
 // at anything roster-lock didn't publish.
+//
+// The pinned commit also has to be current: its plugins must be exactly the
+// ones in main's manifest. Pinning main's latest commit always passes, and so
+// does an older commit whose plugin list hasn't changed since; a commit that
+// main has moved past is refused, so a relay can't hold rooms on old plugins.
 
 export const OFFICIAL_PLUGIN_SCOPE = "@roster-lock/";
 
@@ -28,21 +33,49 @@ export class PinnedManifestError extends Error {
 export type PinnedManifestOptions = {
   // Raw-content base of the official repo; overridable for tests.
   repoUrl?: string,
-  // How long main's revoked list is reused before fetching it again.
-  revokedCacheMs?: number,
+  // How long main's manifest is reused before fetching it again.
+  mainCacheMs?: number,
 };
 
 // A manifest at a commit never changes, so it's fetched once per process.
 const manifestsByCommit = new Map<string, Promise<OfficialManifest>>();
-let revokedCache: { repoUrl: string, fetchedAt: number, revoked: OfficialManifest["revoked"] } | null = null;
+const mainCache = new Map<string, { fetchedAt: number, manifest: OfficialManifest }>();
 
-async function latestRevoked(repoUrl: string, maxAgeMs: number){
-  if(revokedCache && revokedCache.repoUrl === repoUrl && Date.now() - revokedCache.fetchedAt < maxAgeMs){
-    return revokedCache.revoked;
+// Main's manifest, refetched once the cached copy is older than maxAgeMs. If
+// main can't be reached, the last copy fetched is still better than nothing;
+// with no copy at all the pin can't be checked, so this throws.
+async function latestMainManifest(repoUrl: string, maxAgeMs: number){
+  const cached = mainCache.get(repoUrl);
+  if(cached && Date.now() - cached.fetchedAt < maxAgeMs) return cached.manifest;
+  try {
+    const manifest = await fetchOfficialManifest(manifestUrlAtRef("main", repoUrl));
+    mainCache.set(repoUrl, { fetchedAt: Date.now(), manifest });
+    return manifest;
+  }catch(e){
+    if(!cached){
+      throw new PinnedManifestError(`Couldn't fetch the plugin manifest on main to check the pinned commit against: ${(e as Error).message}`);
+    }
+    console.warn(`Couldn't refresh the plugin manifest on main, using the copy from ${new Date(cached.fetchedAt).toISOString()}: ${(e as Error).message}`);
+    return cached.manifest;
   }
-  const main = await fetchOfficialManifest(manifestUrlAtRef("main", repoUrl));
-  revokedCache = { repoUrl, fetchedAt: Date.now(), revoked: main.revoked };
-  return main.revoked;
+}
+
+// Main's current manifest, for syncing to it directly (a match-agent does
+// this at startup, since any relay pin has to match it anyway). Shares the
+// cache and fallback used when checking pins.
+export function fetchMainManifest(options: PinnedManifestOptions = {}): Promise<OfficialManifest> {
+  return latestMainManifest(options.repoUrl ?? OFFICIAL_RAW_REPO_URL, options.mainCacheMs ?? 5 * 60_000);
+}
+
+// Same packages at the same versions and priorities. `revoked` isn't
+// compared - only main's copy of it is ever used.
+function samePlugins(a: OfficialManifest["plugins"], b: OfficialManifest["plugins"]){
+  const aNames = Object.keys(a);
+  if(aNames.length !== Object.keys(b).length) return false;
+  return aNames.every((name) => {
+    const other = b[name];
+    return other !== undefined && other.version === a[name].version && other.priority === a[name].priority;
+  });
 }
 
 export async function fetchPinnedManifest(commit: string, options: PinnedManifestOptions = {}): Promise<OfficialManifest> {
@@ -66,20 +99,23 @@ export async function fetchPinnedManifest(commit: string, options: PinnedManifes
     }
   }
 
-  // An old commit is fine; one that pins a version since found to be bad
-  // isn't. If main can't be reached the pinned manifest is still official,
-  // so this warns rather than refusing to play.
-  let revoked: OfficialManifest["revoked"];
-  try {
-    revoked = await latestRevoked(repoUrl, options.revokedCacheMs ?? 5 * 60_000);
-  }catch(e){
-    console.warn(`Couldn't fetch the latest revoked plugin list, continuing without it: ${(e as Error).message}`);
-  }
+  const main = await latestMainManifest(repoUrl, options.mainCacheMs ?? 5 * 60_000);
+
+  // Checked first since it's the more specific reason to refuse a pin.
   for(const [packageName, { version }] of Object.entries(manifest.plugins)){
-    const bad = (revoked?.[packageName] ?? []).find((range) => semver.satisfies(version, range));
+    const bad = (main.revoked?.[packageName] ?? []).find((range) => semver.satisfies(version, range));
     if(bad){
       throw new PinnedManifestError(`Plugin manifest at ${commit} pins ${packageName}@${version}, which has been revoked (${bad})`);
     }
+  }
+
+  if(!samePlugins(manifest.plugins, main.plugins)){
+    const changed = comparePluginsToManifest(
+      Object.entries(manifest.plugins).map(([name, entry]) => ({ package: name, version: entry.version })),
+      main,
+    ).map((m) => `${m.package} ${m.installedVersion ?? "(none)"} -> ${m.pinnedVersion}`);
+    const detail = changed.length > 0 ? `: ${changed.join(", ")}` : " (priorities or extra packages differ)";
+    throw new PinnedManifestError(`Plugin manifest at ${commit} is out of date with main${detail}`);
   }
   return manifest;
 }
@@ -104,8 +140,8 @@ export function comparePluginsToManifest(
   return mismatches;
 }
 
-// For tests: forget cached manifests and the cached revoked list.
+// For tests: forget cached manifests, including main's.
 export function resetPinnedManifestCache(){
   manifestsByCommit.clear();
-  revokedCache = null;
+  mainCache.clear();
 }

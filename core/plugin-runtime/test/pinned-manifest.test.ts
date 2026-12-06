@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
-  fetchPinnedManifest, comparePluginsToManifest, isCommitHash, resetPinnedManifestCache, PinnedManifestError,
+  fetchPinnedManifest, fetchMainManifest, comparePluginsToManifest, isCommitHash, resetPinnedManifestCache, PinnedManifestError,
 } from '../src/plugin-management/pinned-manifest';
 import { syncPluginsToPinnedManifest } from '../src/plugin-management';
 import { importPluginModule, clearPluginModuleCache } from '../src/plugin-management/module';
@@ -14,14 +14,22 @@ import { importPluginModule, clearPluginModuleCache } from '../src/plugin-manage
 const COMMIT = 'a'.repeat(40);
 const OLD_COMMIT = 'b'.repeat(40);
 const OUTSIDER_COMMIT = 'c'.repeat(40);
+const SAME_AS_MAIN_COMMIT = 'e'.repeat(40);
+const STALE_COMMIT = 'f'.repeat(40);
+
+const CURRENT_PLUGINS = { '@roster-lock/untrusted-lua': { version: '1.1.0' }, '@roster-lock/dl-protocol-http': { version: '1.0.0' } };
 
 // A stand-in for raw.githubusercontent.com/formula1/roster-lock: serves
 // /<ref>/plugin-manifest.json from this table and counts requests.
 const files: Record<string, unknown> = {
-  [COMMIT]: { plugins: { '@roster-lock/untrusted-lua': { version: '1.1.0' }, '@roster-lock/dl-protocol-http': { version: '1.0.0' } } },
+  [COMMIT]: { plugins: CURRENT_PLUGINS },
+  // An older commit whose plugin list is still the same as main's.
+  [SAME_AS_MAIN_COMMIT]: { plugins: { '@roster-lock/dl-protocol-http': { version: '1.0.0' }, '@roster-lock/untrusted-lua': { version: '1.1.0' } } },
+  // An older commit main has moved past, with nothing revoked.
+  [STALE_COMMIT]: { plugins: { '@roster-lock/untrusted-lua': { version: '1.1.0' }, '@roster-lock/dl-protocol-http': { version: '0.9.0' } } },
   [OLD_COMMIT]: { plugins: { '@roster-lock/untrusted-lua': { version: '1.0.3' } } },
   [OUTSIDER_COMMIT]: { plugins: { 'not-roster-lock': { version: '1.0.0' } } },
-  main: { plugins: {}, revoked: { '@roster-lock/untrusted-lua': ['<1.1.0'] } },
+  main: { plugins: CURRENT_PLUGINS, revoked: { '@roster-lock/untrusted-lua': ['<1.1.0'] } },
 };
 let requests: Array<string> = [];
 let server: Server;
@@ -75,14 +83,56 @@ describe('fetchPinnedManifest', () => {
     expect(requests.filter((url) => url.startsWith(`/${COMMIT}/`))).toHaveLength(1);
   });
 
-  it('still returns the pinned manifest, with a warning, when main can\'t be reached', async () => {
+  it('accepts an older commit whose plugins are the same as main\'s', async () => {
+    const manifest = await fetchPinnedManifest(SAME_AS_MAIN_COMMIT, { repoUrl });
+    expect(manifest.plugins).toEqual(CURRENT_PLUGINS);
+  });
+
+  it('refuses a commit whose plugins main has moved past, naming what changed', async () => {
+    await expect(fetchPinnedManifest(STALE_COMMIT, { repoUrl })).rejects.toThrow(
+      /out of date with main: @roster-lock\/dl-protocol-http 0\.9\.0 -> 1\.0\.0/,
+    );
+  });
+
+  it('refuses a commit listing a package main doesn\'t', async () => {
+    const extra = '9'.repeat(40);
+    files[extra] = { plugins: { ...CURRENT_PLUGINS, '@roster-lock/extra': { version: '1.0.0' } } };
+    try {
+      await expect(fetchPinnedManifest(extra, { repoUrl })).rejects.toThrow(/out of date with main/);
+    } finally {
+      delete files[extra];
+    }
+  });
+
+  it('refuses a commit whose priorities differ from main\'s', async () => {
+    const reprioritized = '8'.repeat(40);
+    files[reprioritized] = { plugins: { ...CURRENT_PLUGINS, '@roster-lock/untrusted-lua': { version: '1.1.0', priority: 5 } } };
+    try {
+      await expect(fetchPinnedManifest(reprioritized, { repoUrl })).rejects.toThrow(/out of date with main \(priorities/);
+    } finally {
+      delete files[reprioritized];
+    }
+  });
+
+  it('refuses the pin when main has never been reachable, since it can\'t be checked', async () => {
+    const saved = files.main;
+    delete files.main;
+    try {
+      await expect(fetchPinnedManifest(COMMIT, { repoUrl })).rejects.toThrow(/Couldn't fetch the plugin manifest on main/);
+    } finally {
+      files.main = saved;
+    }
+  });
+
+  it('falls back to the last copy of main, with a warning, when main stops being reachable', async () => {
+    await fetchPinnedManifest(COMMIT, { repoUrl });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const saved = files.main;
     delete files.main;
     try {
-      const manifest = await fetchPinnedManifest(COMMIT, { repoUrl });
-      expect(manifest.plugins['@roster-lock/untrusted-lua'].version).toBe('1.1.0');
-      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/revoked plugin list/));
+      const manifest = await fetchPinnedManifest(COMMIT, { repoUrl, mainCacheMs: 0 });
+      expect(manifest.plugins).toEqual(CURRENT_PLUGINS);
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/using the copy from/));
     } finally {
       files.main = saved;
       warn.mockRestore();
@@ -91,6 +141,14 @@ describe('fetchPinnedManifest', () => {
 
   it('fails when the commit has no manifest', async () => {
     await expect(fetchPinnedManifest('d'.repeat(40), { repoUrl })).rejects.toThrow(/404/);
+  });
+});
+
+describe('fetchMainManifest', () => {
+  it('returns main\'s manifest and reuses it within the cache window', async () => {
+    expect((await fetchMainManifest({ repoUrl })).plugins).toEqual(CURRENT_PLUGINS);
+    await fetchMainManifest({ repoUrl });
+    expect(requests.filter((url) => url.startsWith('/main/'))).toHaveLength(1);
   });
 });
 
