@@ -14,7 +14,6 @@ import { MatchAgentServer } from "./server";
 import { createDevClientHandler, createStaticClientHandler } from "./serve-client";
 import { program } from "commander";
 import { createV1Routers } from "./handle-room/version-1";
-import { ensureMainPlugins } from "./handle-room/version-1/plugin-pin";
 import { getSQLite3FolderDB } from "./handle-room/version-1/globals/FolderDB";
 import { createFileSystemRouter } from "./util-routers/file-system";
 import {
@@ -69,12 +68,12 @@ program
   )
   .option(
     "--no-plugin-sync",
-    "don't install the official plugin versions from the roster-lock repo's main branch before starting " +
-    "(e.g. while developing a plugin locally)"
+    "don't install or update plugins to the official manifest before starting"
   )
+  .option("--manifest-url <url>", "URL of the official plugin manifest to sync plugins against", manifestUrlFromRepo(DEFAULT_REPO_URL))
   .action(async (options: {
     port: string, authCode?: string, pieceFolder?: string, pluginFolder?: string, rosterLockFolder?: string,
-    configFile?: string, dev: boolean, pluginSync: boolean,
+    configFile?: string, dev: boolean, pluginSync: boolean, manifestUrl: string,
   }) => {
     const port = Number(options.port);
     if (!Number.isInteger(port) || port < 0 || port > 65535) {
@@ -108,14 +107,12 @@ program
     await mkdir(rosterLockFolder, { recursive: true });
 
     // Before the plugin runtime loads anything, so the server starts on the
-    // versions every relay pin has to match. Offline is fine - rooms re-check
-    // their own pin before connecting anyway.
+    // official versions - every relay pin has to match main's manifest.
+    // Offline is fine: rooms re-check their own pin before connecting anyway.
     if(options.pluginSync){
       try {
-        const { installed } = await ensureMainPlugins(pluginFolder);
-        for(const p of installed){
-          console.log(`Installed ${p.package}@${p.pinnedVersion} (was ${p.installedVersion ?? "not installed"})`);
-        }
+        const { installed } = await syncPluginsToOfficialManifest(pluginFolder, options.manifestUrl);
+        for(const p of installed) console.log(`Installed ${p.package}@${p.version}`);
       }catch(e){
         console.warn(`Couldn't sync plugins to the official manifest, starting with what's installed: ${(e as Error).message}`);
       }

@@ -25,7 +25,10 @@ const REVOKED = "2222222222222222222222222222222222222222";
 const MANIFESTS: Record<string, unknown> = {
   [PINNED]: { plugins: { "@roster-lock/untrusted-lua": { version: "1.1.0" }, "@roster-lock/dl-protocol-http": { version: "1.0.0" } } },
   [REVOKED]: { plugins: { "@roster-lock/untrusted-lua": { version: "1.0.3" } } },
-  main: { plugins: {}, revoked: { "@roster-lock/untrusted-lua": ["<1.1.0"] } },
+  main: {
+    plugins: { "@roster-lock/untrusted-lua": { version: "1.1.0" }, "@roster-lock/dl-protocol-http": { version: "1.0.0" } },
+    revoked: { "@roster-lock/untrusted-lua": ["<1.1.0"] },
+  },
 };
 
 function startServer(handler: (url: string) => { status: number, body?: unknown }): Promise<{ server: Server, url: string }> {
