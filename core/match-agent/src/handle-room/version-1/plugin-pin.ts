@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  fetchPinnedManifest, fetchMainManifest, syncPluginsToPinnedManifest, PluginMismatch, isCommitHash,
+  fetchPinnedManifest, syncPluginsToPinnedManifest, PluginMismatch, isCommitHash,
 } from "@roster-lock/plugin-runtime";
 import { RelayPluginManifest } from "@roster-lock/types";
 import { jsonBody, HTTPRequestHandler, HTTPError } from "../../utils/http-router";
@@ -23,37 +23,21 @@ export type PluginPinResult = { commit: string | null, installed: Array<PluginMi
 // mustn't run npm installs over each other.
 const syncQueues = new Map<string, Promise<unknown>>();
 
-function queueSync<T>(pluginDir: string, run: () => Promise<T>): Promise<T> {
+export function ensurePinnedPlugins(
+  pluginDir: string, commit: string | null, options: PluginPinOptions = {},
+): Promise<PluginPinResult> {
+  if(commit === null) return Promise.resolve({ commit: null, installed: [] });
   const previous = syncQueues.get(pluginDir) ?? Promise.resolve();
-  const next = previous.catch(() => {}).then(run);
+  const next = previous.catch(() => {}).then(async () => {
+    const manifest = await fetchPinnedManifest(commit, { repoUrl: options.repoUrl });
+    const { installed } = await syncPluginsToPinnedManifest(pluginDir, manifest, options.install);
+    return { commit, installed };
+  });
   syncQueues.set(pluginDir, next);
   next.finally(() => {
     if(syncQueues.get(pluginDir) === next) syncQueues.delete(pluginDir);
   }).catch(() => {});
   return next;
-}
-
-export function ensurePinnedPlugins(
-  pluginDir: string, commit: string | null, options: PluginPinOptions = {},
-): Promise<PluginPinResult> {
-  if(commit === null) return Promise.resolve({ commit: null, installed: [] });
-  return queueSync(pluginDir, async () => {
-    const manifest = await fetchPinnedManifest(commit, { repoUrl: options.repoUrl });
-    const { installed } = await syncPluginsToPinnedManifest(pluginDir, manifest, options.install);
-    return { commit, installed };
-  });
-}
-
-// Installs exactly the plugin versions on main. Every relay pin has to match
-// main (see pinned-manifest.ts), so doing this at startup means joining a
-// queue normally has nothing left to install.
-export function ensureMainPlugins(
-  pluginDir: string, options: PluginPinOptions = {},
-): Promise<{ installed: Array<PluginMismatch> }> {
-  return queueSync(pluginDir, async () => {
-    const manifest = await fetchMainManifest({ repoUrl: options.repoUrl });
-    return await syncPluginsToPinnedManifest(pluginDir, manifest, options.install);
-  });
 }
 
 const relayPinSchema: z.ZodType<RelayPluginManifest> = z.object({

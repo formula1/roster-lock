@@ -11,7 +11,7 @@ import {
   RelayHarness, CONFORMANCE_CONFIG, generateMachineDef, registerMatchmaker, createRoom, MachineDef,
 } from "@roster-lock/relay-conformance";
 import { exchangeAndDownloadSelections } from "../../src/handle-room/version-1/room-handler-bridge/exchange-and-download-selections";
-import { PluginPinOptions, ensureMainPlugins } from "../../src/handle-room/version-1/plugin-pin";
+import { PluginPinOptions } from "../../src/handle-room/version-1/plugin-pin";
 import { FakeFolderDB } from "./helpers/fakeFolderDB";
 import { FakePluginManager } from "./helpers/fakePluginRuntime";
 import { createSingleHostHarness } from "./helpers/relayHarness";
@@ -25,10 +25,7 @@ const REVOKED = "2222222222222222222222222222222222222222";
 const MANIFESTS: Record<string, unknown> = {
   [PINNED]: { plugins: { "@roster-lock/untrusted-lua": { version: "1.1.0" }, "@roster-lock/dl-protocol-http": { version: "1.0.0" } } },
   [REVOKED]: { plugins: { "@roster-lock/untrusted-lua": { version: "1.0.3" } } },
-  main: {
-    plugins: { "@roster-lock/untrusted-lua": { version: "1.1.0" }, "@roster-lock/dl-protocol-http": { version: "1.0.0" } },
-    revoked: { "@roster-lock/untrusted-lua": ["<1.1.0"] },
-  },
+  main: { plugins: {}, revoked: { "@roster-lock/untrusted-lua": ["<1.1.0"] } },
 };
 
 function startServer(handler: (url: string) => { status: number, body?: unknown }): Promise<{ server: Server, url: string }> {
@@ -67,19 +64,6 @@ beforeEach(async () => {
   resetPinnedManifestCache();
   pluginDir = await mkdtemp(join(tmpdir(), "plugin-pin-"));
   return () => rm(pluginDir, { recursive: true, force: true });
-});
-
-describe("ensureMainPlugins (match-agent startup)", () => {
-  it("installs exactly the plugin versions on main", async () => {
-    const result = await ensureMainPlugins(pluginDir, pluginPin());
-    expect(installs.sort()).toEqual(["@roster-lock/dl-protocol-http@1.0.0", "@roster-lock/untrusted-lua@1.1.0"]);
-    expect(result.installed.map((m) => m.package).sort()).toEqual(["@roster-lock/dl-protocol-http", "@roster-lock/untrusted-lua"]);
-  });
-
-  it("fails without installing anything when main can't be reached", async () => {
-    await expect(ensureMainPlugins(pluginDir, { ...pluginPin(), repoUrl: "http://127.0.0.1:1" })).rejects.toThrow(/plugin manifest on main/);
-    expect(installs).toEqual([]);
-  });
 });
 
 describe("POST /v1/plugins/sync-relay", () => {

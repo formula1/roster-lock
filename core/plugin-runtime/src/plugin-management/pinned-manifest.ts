@@ -60,13 +60,6 @@ async function latestMainManifest(repoUrl: string, maxAgeMs: number){
   }
 }
 
-// Main's current manifest, for syncing to it directly (a match-agent does
-// this at startup, since any relay pin has to match it anyway). Shares the
-// cache and fallback used when checking pins.
-export function fetchMainManifest(options: PinnedManifestOptions = {}): Promise<OfficialManifest> {
-  return latestMainManifest(options.repoUrl ?? OFFICIAL_RAW_REPO_URL, options.mainCacheMs ?? 5 * 60_000);
-}
-
 // Same packages at the same versions and priorities. `revoked` isn't
 // compared - only main's copy of it is ever used.
 function samePlugins(a: OfficialManifest["plugins"], b: OfficialManifest["plugins"]){

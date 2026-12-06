@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
-  fetchPinnedManifest, fetchMainManifest, comparePluginsToManifest, isCommitHash, resetPinnedManifestCache, PinnedManifestError,
+  fetchPinnedManifest, comparePluginsToManifest, isCommitHash, resetPinnedManifestCache, PinnedManifestError,
 } from '../src/plugin-management/pinned-manifest';
 import { syncPluginsToPinnedManifest } from '../src/plugin-management';
 import { importPluginModule, clearPluginModuleCache } from '../src/plugin-management/module';
@@ -141,14 +141,6 @@ describe('fetchPinnedManifest', () => {
 
   it('fails when the commit has no manifest', async () => {
     await expect(fetchPinnedManifest('d'.repeat(40), { repoUrl })).rejects.toThrow(/404/);
-  });
-});
-
-describe('fetchMainManifest', () => {
-  it('returns main\'s manifest and reuses it within the cache window', async () => {
-    expect((await fetchMainManifest({ repoUrl })).plugins).toEqual(CURRENT_PLUGINS);
-    await fetchMainManifest({ repoUrl });
-    expect(requests.filter((url) => url.startsWith('/main/'))).toHaveLength(1);
   });
 });
 
