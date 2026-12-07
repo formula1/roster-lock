@@ -1,6 +1,7 @@
 import type { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { SIGNATURE_SYMMETRIC } from "@roster-lock/utils";
 import { RelayHarness, LocalAuthHarnessConfig } from "./harness.js";
+import { startFakeGitRepo } from "./fake-git-repo.js";
 import {
   generateMachineDef, registerMatchmaker, createRoom, connectMachineSocket, machineAuthParams,
   waitForBridgeEvent, waitForSocketClose, startFakeCoordinator,
@@ -25,9 +26,11 @@ export const CONFORMANCE_CONFIG: LocalAuthHarnessConfig = {
   jwtSecret: "c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1c0f0e7a1",
   initialAdmin: { username: "conformance-admin", password: "conformance-password" },
   adminApiKey: "a91e5c0da91e5c0da91e5c0da91e5c0da91e5c0da91e5c0da91e5c0da91e5c0d",
-  // Any full commit hash - relays only store and hand it out.
-  pluginManifestCommit: "0123456789abcdef0123456789abcdef01234567",
 };
+
+// What the suite's fake repo says main points at. The relay follows main
+// (PLUGIN_MANIFEST_COMMIT=main), so this is the pin it should hand out.
+const FAKE_MAIN_COMMIT = "0123456789abcdef0123456789abcdef01234567";
 
 // Black-box checks that only assume "this thing answers the relay HTTP
 // protocol on a port" - run identically against cloudflare, single-host, or
@@ -39,13 +42,20 @@ export function runRelayConformanceSuite(harness: RelayHarness, api: Conformance
 
   describe("relay protocol conformance", () => {
     let baseUrl: string;
+    let fakeGitRepo: Awaited<ReturnType<typeof startFakeGitRepo>> | undefined;
 
     beforeAll(async () => {
-      ({ baseUrl } = await harness.start(CONFORMANCE_CONFIG));
+      fakeGitRepo = await startFakeGitRepo(FAKE_MAIN_COMMIT);
+      ({ baseUrl } = await harness.start({
+        ...CONFORMANCE_CONFIG,
+        pluginManifestCommit: "main",
+        pluginManifestRepo: fakeGitRepo.repoUrl,
+      }));
     }, 60_000);
 
     afterAll(async () => {
       await harness.stop();
+      await fakeGitRepo?.close();
     });
 
     it("bootstraps the initial admin on first login and returns a JWT", async () => {
@@ -145,10 +155,10 @@ export function runRelayConformanceSuite(harness: RelayHarness, api: Conformance
       }
     }, 20_000);
 
-    it("hands out its plugin manifest commit, and pins it in each room for that room's machines only", async () => {
+    it("hands out the commit main points at, and pins it in each room for that room's machines only", async () => {
       const relayRes = await fetch(`${baseUrl}/api/v1/plugin-manifest`);
       expect(relayRes.status).toBe(200);
-      expect(await relayRes.json()).toEqual({ commit: CONFORMANCE_CONFIG.pluginManifestCommit });
+      expect(await relayRes.json()).toEqual({ commit: FAKE_MAIN_COMMIT });
 
       const loginRes = await fetch(`${baseUrl}/api/v1/admin/login`, {
         method: "POST",
@@ -164,7 +174,7 @@ export function runRelayConformanceSuite(harness: RelayHarness, api: Conformance
       const roomUrl = `${baseUrl}/api/v1/room/${roomId}/plugin-manifest`;
       const roomRes = await fetch(`${roomUrl}?${await machineAuthParams(roomId, machine)}`);
       expect(roomRes.status).toBe(200);
-      expect(await roomRes.json()).toEqual({ commit: CONFORMANCE_CONFIG.pluginManifestCommit });
+      expect(await roomRes.json()).toEqual({ commit: FAKE_MAIN_COMMIT });
 
       const outsiderRes = await fetch(`${roomUrl}?${await machineAuthParams(roomId, outsider)}`);
       expect(outsiderRes.status).toBe(403);

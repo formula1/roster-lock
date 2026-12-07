@@ -4,7 +4,7 @@ import { Env } from './types';
 import { app as adminRouter, adminApiKey, jwtSecret, oauthIssuer } from './admin';
 import { app as matchmakerRouter } from './version-1/router/matchmaker';
 import { app as roomRouter } from './version-1/router/room';
-import { pluginManifestCommit } from './plugin-manifest';
+import { pluginManifestCommit, pluginManifestPinSetting, PluginManifestUnavailableError } from './plugin-manifest';
 import type { RelayPluginManifest } from '@roster-lock/types';
 
 // Everything under /api/v1: the admin and matchmaker routes, which don't
@@ -23,7 +23,7 @@ app.use('*', async (c, next) => {
   if (!keysChecked) {
     if (!oauthIssuer(c.env)) jwtSecret(c.env);
     adminApiKey(c.env);
-    pluginManifestCommit(c.env);
+    pluginManifestPinSetting(c.env);
     keysChecked = true;
   }
   await next();
@@ -36,8 +36,13 @@ app.get('/', (c) => {
 
 // The plugin pin new rooms will get - a match-agent syncs to it before
 // joining a queue, so installs don't eat into a room's connect timeouts.
-app.get('/plugin-manifest', (c) => {
-  return c.json({ commit: pluginManifestCommit(c.env) } satisfies RelayPluginManifest);
+app.get('/plugin-manifest', async (c) => {
+  try {
+    return c.json({ commit: await pluginManifestCommit(c.env) } satisfies RelayPluginManifest);
+  } catch (e) {
+    if (e instanceof PluginManifestUnavailableError) return c.json({ error: e.message }, 503);
+    throw e;
+  }
 });
 
 app.route('/admin', adminRouter);

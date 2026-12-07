@@ -63,18 +63,26 @@ export function getInitialAdminPassword(): string | undefined {
   return process.env.INITIAL_ADMIN_PASSWORD || undefined;
 }
 
-// Optional: a full commit hash of the official roster-lock repo. Every room
-// created while it's set pins it (RoomConfig.pluginManifestCommit), and
-// machines install the plugin versions listed in that commit's
-// plugin-manifest.json. Only a full hash: a branch would move, and a short
-// hash could become ambiguous.
-export function getPluginManifestCommit(): string | null {
-  const commit = process.env.PLUGIN_MANIFEST_COMMIT;
-  if (!commit) return null;
-  if (!/^[0-9a-f]{40}$/.test(commit)) {
-    throw new Error(`PLUGIN_MANIFEST_COMMIT must be a full 40-character lowercase commit hash, got "${commit}"`);
-  }
-  return commit;
+// Optional plugin pin, PLUGIN_MANIFEST_COMMIT: "main" follows main of the
+// official repo (PLUGIN_MANIFEST_REPO overrides the clone URL, for tests), a
+// full 40-character hash fixes that commit, unset means no pin. Every room
+// created pins the commit this resolves to (RoomConfig.pluginManifestCommit),
+// and machines install the plugin versions in that commit's
+// plugin-manifest.json. Only a full hash: a short one could become ambiguous.
+// See plugin-manifest.ts.
+const OFFICIAL_REPO_GIT_URL = "https://github.com/formula1/roster-lock.git";
+
+export type PluginManifestPinSetting =
+  | { kind: "off" }
+  | { kind: "fixed", commit: string }
+  | { kind: "main", repoUrl: string };
+
+export function getPluginManifestPinSetting(): PluginManifestPinSetting {
+  const value = process.env.PLUGIN_MANIFEST_COMMIT;
+  if (!value) return { kind: "off" };
+  if (value === "main") return { kind: "main", repoUrl: process.env.PLUGIN_MANIFEST_REPO || OFFICIAL_REPO_GIT_URL };
+  if (/^[0-9a-f]{40}$/.test(value)) return { kind: "fixed", commit: value };
+  throw new Error(`PLUGIN_MANIFEST_COMMIT must be "main" or a full 40-character lowercase commit hash, got "${value}"`);
 }
 
 export function getPort(): number {

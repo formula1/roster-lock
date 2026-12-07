@@ -6,7 +6,8 @@ import { jsonBody, HTTPError, HTTPRequestHandler } from "../utils/http-router";
 import { WebSocketHandlerCallback } from "../utils/websocket-router";
 import { matchmakersModel, roomStatsModel } from "../models";
 import { messageQueue } from "../message-queue";
-import { getServerId, getPluginManifestCommit } from "../globals";
+import { getServerId } from "../globals";
+import { getPluginManifestCommit } from "../plugin-manifest";
 import { RoomManager_MessageQueue } from "../room";
 import { validateAuthFromSearch } from "../room/auth";
 
@@ -95,7 +96,7 @@ export const createRoom: HTTPRequestHandler = async ({ req, res }, params, next)
       roomId,
       rosterConfigHash: fullHash,
       machines: body.machines,
-      pluginManifestCommit: getPluginManifestCommit(),
+      pluginManifestCommit: await getPluginManifestCommit(),
     };
     // Create the in-memory room first - if this fails, we don't want an
     // orphaned room-stats record.
@@ -141,7 +142,7 @@ export const getMachines: HTTPRequestHandler = async ({ req, res }, params, next
 // joining a queue, so installs don't eat into a room's connect timeouts.
 export const getPluginManifest: HTTPRequestHandler = async ({ res }, _params, next) => {
   try {
-    return sendJSON(res, 200, { commit: getPluginManifestCommit() } satisfies RelayPluginManifest);
+    return sendJSON(res, 200, { commit: await getPluginManifestCommit() } satisfies RelayPluginManifest);
   } catch (e) {
     next(e);
   }

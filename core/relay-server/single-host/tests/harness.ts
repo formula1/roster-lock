@@ -9,7 +9,7 @@ export function createSingleHostHarness(): RelayHarness {
     // have, so each mode only sees its own.
     const {
       JWT_SECRET, INITIAL_ADMIN_USERNAME, INITIAL_ADMIN_PASSWORD, OAUTH_ISSUER, ADMIN_API_KEY,
-      PLUGIN_MANIFEST_COMMIT, ...baseEnv
+      PLUGIN_MANIFEST_COMMIT, PLUGIN_MANIFEST_REPO, ...baseEnv
     } = process.env;
     return {
       command: "npx",
@@ -27,6 +27,7 @@ export function createSingleHostHarness(): RelayHarness {
           }),
         ...(config.adminApiKey ? { ADMIN_API_KEY: config.adminApiKey } : {}),
         ...(config.pluginManifestCommit ? { PLUGIN_MANIFEST_COMMIT: config.pluginManifestCommit } : {}),
+        ...(config.pluginManifestRepo ? { PLUGIN_MANIFEST_REPO: config.pluginManifestRepo } : {}),
       },
     };
   });
