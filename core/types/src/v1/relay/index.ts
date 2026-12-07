@@ -14,8 +14,9 @@ export type RoomConfig = {
   machines: RoomMachine[];
   // The official repo commit whose plugin-manifest.json every machine in this
   // room installs plugins from, so they all run the same plugin code. Taken
-  // from the relay's PLUGIN_MANIFEST_COMMIT when the room is created, so a
-  // relay redeploy can't change it mid-room. null when the relay doesn't pin
+  // from the relay's PLUGIN_MANIFEST_COMMIT (main's commit at the time, or a
+  // fixed hash) when the room is created, so main moving or a relay redeploy
+  // can't change it mid-room. null when the relay doesn't pin
   // one (machines then keep whatever they have installed).
   pluginManifestCommit: string | null;
 }
