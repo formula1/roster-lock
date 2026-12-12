@@ -14,3 +14,4 @@ export * from "./JSON";
 export * from "./SimpleEvent";
 export * from "./string";
 export * from "./throttle";
+export * from "./git-branch-head";

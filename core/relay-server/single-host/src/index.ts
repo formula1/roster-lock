@@ -5,7 +5,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { HTTPRouter, HTTPError } from "./utils/http-router";
 import { WebSocketRouter } from "./utils/websocket-router";
 import { createV1Routers } from "./router";
-import { getPort, getClientDistDir, getJWTSecret, getOAuthIssuer, getAdminApiKey } from "./globals";
+import { getPort, getClientDistDir, getJWTSecret, getOAuthIssuer, getAdminApiKey, getPluginManifestPinSetting } from "./globals";
 import { serveClientAsset } from "./static-client";
 import { migrateModels } from "./models";
 
@@ -14,6 +14,7 @@ import { migrateModels } from "./models";
 // set the issuer is validated instead - JWT_SECRET is unused.
 if (!getOAuthIssuer()) getJWTSecret();
 getAdminApiKey();
+getPluginManifestPinSetting();
 
 const debug = !!process.env.DEBUG;
 const clientDistDir = getClientDistDir();

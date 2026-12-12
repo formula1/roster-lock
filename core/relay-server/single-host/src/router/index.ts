@@ -1,6 +1,6 @@
 import { HTTPRouter } from "../utils/http-router";
 import { WebSocketRouter } from "../utils/websocket-router";
-import { createRoom, getMachines, roomWebSocket } from "./room";
+import { createRoom, getMachines, getPluginManifest, getRoomPluginManifest, roomWebSocket } from "./room";
 import { adminRouter } from "./admin";
 import { matchmakerRouter } from "./matchmaker";
 
@@ -13,6 +13,8 @@ export function createV1Routers() {
 
   httpRouter.post("/room", createRoom);
   httpRouter.get("/room/:roomId/machines", getMachines);
+  httpRouter.get("/room/:roomId/plugin-manifest", getRoomPluginManifest);
+  httpRouter.get("/plugin-manifest", getPluginManifest);
 
   wsRouter.mount("/room/:roomId", roomWebSocket);
 

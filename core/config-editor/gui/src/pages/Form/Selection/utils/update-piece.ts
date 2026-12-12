@@ -16,3 +16,14 @@ export function updatePiece(
     },
   };
 }
+
+export function removePiece(
+  oldRosterLock: RosterLockV1Config,
+  pieceType: string,
+): RosterLockV1Config {
+  const { [pieceType]: _removed, ...piece } = oldRosterLock.selection.piece;
+  return {
+    ...oldRosterLock,
+    selection: { ...oldRosterLock.selection, piece },
+  };
+}

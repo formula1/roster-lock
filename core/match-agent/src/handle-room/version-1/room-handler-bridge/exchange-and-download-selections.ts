@@ -10,6 +10,7 @@ import { GameCompletionContext } from "../globals/types";
 import { once } from "events";
 import z, { ZodType } from "zod";
 import { PluginManager } from "@roster-lock/plugin-runtime";
+import { ensurePinnedPlugins, fetchRelayPin, PluginPinOptions } from "../plugin-pin";
 
 const RequestCaster: ZodType<(
   & RosterLockV1SyncDLRequestClientToAgent
@@ -50,8 +51,22 @@ export async function exchangeAndDownloadSelections(
   roomRequest: RosterLockV1SyncDLRequestClientToAgent,
   progressListeners: ProgressListeners = {},
   onGameComplete?: (relayRoomId: string, ctx: GameCompletionContext) => void,
+  pluginPin: PluginPinOptions = {},
 ){
   const roomURL = prepareRelayURL(roomRequest);
+
+  // Install the room's pinned plugin versions before connecting, so every
+  // machine runs the same plugin code. Normally a no-op: the agent already
+  // synced to the relay's pin when the player joined the queue
+  // (POST /v1/plugins/sync-relay) - this only installs if the relay moved
+  // its pin since. It runs inside the relay's initial-connect window.
+  const pinURL = new URL(roomURL);
+  pinURL.pathname = "/api/v1/room/" + roomRequest.relay.roomId + "/plugin-manifest";
+  const pinnedCommit = await fetchRelayPin(pinURL);
+  if(pinnedCommit !== null){
+    progressListeners.onState?.("plugin-sync");
+    await ensurePinnedPlugins(pluginRuntime.pluginDir, pinnedCommit, pluginPin);
+  }
 
   const httpURL = new URL(roomURL);
   httpURL.pathname = "/api/v1/room/" + roomRequest.relay.roomId + "/machines";

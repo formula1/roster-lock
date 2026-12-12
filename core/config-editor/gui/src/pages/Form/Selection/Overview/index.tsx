@@ -63,8 +63,8 @@ export function SelectionOverviewPage(){
           <ToolTipSpan tip={pieceConfigTT}>Piece Configurations</ToolTipSpan>
         </h1>
         <div className="alternate-list">
-          {Object.entries(value.selection.piece).map(([pieceType, pieceConfig]) => (
-            <div>
+          {Object.keys(value.engine.pieceDefinitions).map((pieceType) => (
+            <div key={pieceType}>
               <Link
                 to={replaceParams(
                   RosterLockPaths.Selection.PieceSelection,

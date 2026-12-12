@@ -16,24 +16,28 @@
       "version": "1.0.0"
     },
     "@roster-lock/dl-protocol-ftp": {
-      "version": "1.0.0"
+      "version": "1.0.1"
     },
     "@roster-lock/dl-protocol-git": {
       "version": "1.0.0",
       "priority": 1
     },
     "@roster-lock/dl-protocol-http": {
-      "version": "1.0.0",
+      "version": "1.1.1",
       "priority": -1
     },
     "@roster-lock/dl-protocol-ipfs": {
-      "version": "1.0.0"
+      "version": "1.0.1"
     },
     "@roster-lock/dl-protocol-s3": {
-      "version": "1.0.0"
+      "version": "1.0.1"
     },
     "@roster-lock/dl-protocol-torrent": {
-      "version": "1.0.0"
+      "version": "1.0.1"
+    },
+    "@roster-lock/game-launcher-ikemen-go": {
+      "version": "2.0.1",
+      "priority": 0
     },
     "@roster-lock/untrusted-config-json": {
       "version": "1.0.0"
@@ -45,10 +49,11 @@
       "version": "1.0.0"
     },
     "@roster-lock/untrusted-lua": {
-      "version": "1.0.3"
+      "version": "1.1.0"
     },
     "@roster-lock/untrusted-ts": {
-      "version": "1.0.3"
+      "version": "1.1.0"
     }
-  }
+  },
+  "revoked": {}
 }

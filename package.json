@@ -7,7 +7,8 @@
     "test:example:full-local": "pnpm --filter \"./examples/full-local/integration\" run start",
     "test:plugin:integration": "pnpm --filter \"./plugins/download/protocol/*\" run test:integration",
     "generate-plugin-manifest": "tsx scripts/plugin-manifest.ts",
-    "publish": "(npm whoami || npm login) && pnpm publish --no-git-checks --access public --recursive",
+    "check-publish-drift": "tsx scripts/check-publish-drift.ts",
+    "publish": "pnpm run check-publish-drift && (npm whoami || npm login) && pnpm publish --no-git-checks --access public --recursive",
     "lint": "eslint ."
   },
   "devDependencies": {

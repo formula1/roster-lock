@@ -4,6 +4,7 @@ import { runTSScript } from "./run-script";
 
 const TS_RUNNER: UntrustedScript<any> = {
   name: "typescript/javascript",
+  runtimeVersion: 1,
   extensions: [".ts", ".js"],
   directoryFile: ["index.ts", "index.js"],
   runScript: runTSScript,

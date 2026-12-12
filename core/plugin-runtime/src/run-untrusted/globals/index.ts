@@ -1,15 +1,18 @@
 import { inspect } from "util";
-import { RosterLockV1Config, PieceType, UntrustedScript, ScriptStarter, UntrustedConfig } from "@roster-lock/types";
+import { RosterLockV1Config, PieceType, UntrustedScript, ScriptStarter } from "@roster-lock/types";
 import { ScriptGlobals } from "@roster-lock/types";
 import { MultiSeedPRNG } from "./random";
 import { AvailablePieces } from "./available-pieces";
 import { createPieceMetaGetter } from "./get-piece-meta";
-import { RequiredModule } from "./require-script";
+import { createRequireScript, ParsedConfigs } from "./require-script";
+export { parseScriptConfigs, resolveScriptPath, canonicalScriptPath, ScriptImportError } from "./require-script";
+export type { ParsedConfigs } from "./require-script";
 
 export function getScriptGlobals<ScriptModule>(
-  { config, randomSeeds, purpose, entryScript, debugLog }: ScriptStarter,
+  { config, randomSeeds, purpose, debugLog }: ScriptStarter,
   scriptType: UntrustedScript<any>,
-  untrustedConfigs: Array<UntrustedConfig>,
+  // From parseScriptConfigs - config files parsed up front, so require stays synchronous.
+  configs: ParsedConfigs,
 ): ScriptGlobals<ScriptModule> {
   const scripts = config.selection.scriptDictionary;
   const availablePieces = new AvailablePieces(config);
@@ -37,9 +40,7 @@ export function getScriptGlobals<ScriptModule>(
   const allowedPieces = getAllowedPieces(config, pieceType);
   randomSeeds.sort();
   const rng = new MultiSeedPRNG(seeds.concat(randomSeeds));
-  const requiredModule = new RequiredModule<ScriptModule>(
-    scripts, entryScript.src, scriptType, untrustedConfigs
-  );
+  const requireScript = createRequireScript(scripts, scriptType, configs);
   return {
     randomFloat: ()=>rng.nextFloat(),
     randomInt: (min: number, max: number)=>rng.nextInt(min, max),
@@ -49,9 +50,7 @@ export function getScriptGlobals<ScriptModule>(
       if(!allowedPieces.has(p)) return [];
       return availablePieces.get(p);
     },
-    requireScript: (path: string, runCode: (newPath: string, content: string)=>Promise<ScriptModule>)=>{
-      return requiredModule.require(path, runCode);
-    },
+    requireScript,
     log(...args: any[]){
       if(!debugLog) return;
       debugLog.push(args.map(a => inspect(a, { depth: 4, compact: true })).join(" "));

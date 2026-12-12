@@ -1,6 +1,6 @@
 import { ScriptStarter } from "@roster-lock/types";
 import { getUntrustedScriptByFileExtension } from "./get-by-extension";
-import { getScriptGlobals } from "./globals";
+import { getScriptGlobals, parseScriptConfigs, canonicalScriptPath } from "./globals";
 import { fileExtension } from "@roster-lock/utils";
 
 import { getPluginModulesOfType } from "../plugin-management"
@@ -23,14 +23,16 @@ export async function runUntrustedScript(
   if(!runner){
     throw new Error("Cannot run script of type " + fileExtension(entryScriptPath));
   }
-  const globals = getScriptGlobals(
-    scriptStarter, runner, untrustedConfigs
+  const configs = await parseScriptConfigs(
+    scriptStarter.config.selection.scriptDictionary, runner, untrustedConfigs
   );
+  const globals = getScriptGlobals(scriptStarter, runner, configs);
   return await runner.runScript(
     globals,
     scriptStarter.purpose,
     script.content,
-    scriptStarter.entryScript.method || "main"
+    scriptStarter.entryScript.method || "main",
+    canonicalScriptPath(entryScriptPath),
   );
 }
 

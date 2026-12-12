@@ -66,9 +66,14 @@ program
     "serve the match-agent-client from its Vite dev server (live source, HMR) instead of the prebuilt client/dist",
     false
   )
+  .option(
+    "--no-plugin-sync",
+    "don't install or update plugins to the official manifest before starting"
+  )
+  .option("--manifest-url <url>", "URL of the official plugin manifest to sync plugins against", manifestUrlFromRepo(DEFAULT_REPO_URL))
   .action(async (options: {
     port: string, authCode?: string, pieceFolder?: string, pluginFolder?: string, rosterLockFolder?: string,
-    configFile?: string, dev: boolean,
+    configFile?: string, dev: boolean, pluginSync: boolean, manifestUrl: string,
   }) => {
     const port = Number(options.port);
     if (!Number.isInteger(port) || port < 0 || port > 65535) {
@@ -100,6 +105,18 @@ program
     await mkdir(pieceFolder, { recursive: true });
     await mkdir(pluginFolder, { recursive: true });
     await mkdir(rosterLockFolder, { recursive: true });
+
+    // Before the plugin runtime loads anything, so the server starts on the
+    // official versions - every relay pin has to match main's manifest.
+    // Offline is fine: rooms re-check their own pin before connecting anyway.
+    if(options.pluginSync){
+      try {
+        const { installed } = await syncPluginsToOfficialManifest(pluginFolder, options.manifestUrl);
+        for(const p of installed) console.log(`Installed ${p.package}@${p.version}`);
+      }catch(e){
+        console.warn(`Couldn't sync plugins to the official manifest, starting with what's installed: ${(e as Error).message}`);
+      }
+    }
 
     startServer(port, authCode, pluginFolder, pieceFolder, rosterLockFolder, configFilePath, { dev: options.dev });
   });

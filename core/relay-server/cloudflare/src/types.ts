@@ -21,5 +21,15 @@ export interface Env {
 
   INITIAL_ADMIN_USERNAME?: string;  // Optional: initial admin username (default: 'admin')
   INITIAL_ADMIN_PASSWORD?: string;  // Optional: initial admin password for bootstrap
+
+  // Optional plugin pin: "main" follows the official repo's main branch, a
+  // full commit hash fixes that commit, unset means no pin. Every room
+  // created pins the commit it resolves to (RoomConfig.pluginManifestCommit),
+  // and machines install the plugin versions listed in that commit's
+  // plugin-manifest.json. See plugin-manifest.ts.
+  PLUGIN_MANIFEST_COMMIT?: string;
+  // Optional: the git clone URL "main" is looked up in. Defaults to the
+  // official repo; tests point it at a fake.
+  PLUGIN_MANIFEST_REPO?: string;
 }
 

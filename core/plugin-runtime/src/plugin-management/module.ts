@@ -25,3 +25,13 @@ export async function importPluginModule(
 
   return mod;
 }
+
+// importPluginModule goes through require(), which caches by file path - so
+// after a plugin is reinstalled at another version, a long-running process
+// (the match-agent) would keep using the old code. Call after installing.
+export function clearPluginModuleCache(pluginDir: string){
+  const root = pathJoin(pluginDir, "node_modules");
+  for(const key of Object.keys(_require.cache)){
+    if(key.startsWith(root)) delete _require.cache[key];
+  }
+}

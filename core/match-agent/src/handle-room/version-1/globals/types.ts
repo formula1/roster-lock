@@ -1,3 +1,4 @@
+import type { PluginPinOptions } from "../plugin-pin";
 
 import { ISimpleEventEmitter, createSimpleEmitter } from "@roster-lock/utils";
 import { IFolderDB } from "./FolderDB";
@@ -47,6 +48,9 @@ export type GameCompletionContext = Omit<HandleFullSelectionArg, "dataDir">;
 
 export type V1Env = {
   fileDB: IFolderDB,
+  // Where pinned plugin manifests come from and how plugins get installed -
+  // the official repo and npm unless a test overrides them (see plugin-pin.ts).
+  pluginPin: PluginPinOptions,
   pluginRuntime: PluginManager,
   matchAgent: MatchAgentSelfInfo,
   // The same config file findConfigFile() resolved at startup (see

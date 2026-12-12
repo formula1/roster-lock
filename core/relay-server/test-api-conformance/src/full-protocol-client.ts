@@ -107,9 +107,9 @@ export async function createRoom(
   return roomId;
 }
 
-export async function connectMachineSocket(
-  baseUrl: string, roomId: string, machine: MachineDef,
-): Promise<{ ws: WebSocket; bridge: MessageBridge }> {
+// The signed query a machine authenticates with on the room routes
+// (WebSocket, /machines, /plugin-manifest).
+export async function machineAuthParams(roomId: string, machine: MachineDef): Promise<URLSearchParams> {
   const timestamp = Date.now();
   const signature = await SIGNATURE_ASYMMETRIC.createSignature(machine.keys.privateSigningKey, {
     service: "room-ws",
@@ -117,13 +117,17 @@ export async function connectMachineSocket(
     publicKey: machine.keys.publicVerificationKey,
     timestamp,
   });
+  return new URLSearchParams({
+    room: roomId, t: String(timestamp), pk: machine.keys.publicVerificationKey, sig: signature,
+  });
+}
 
+export async function connectMachineSocket(
+  baseUrl: string, roomId: string, machine: MachineDef,
+): Promise<{ ws: WebSocket; bridge: MessageBridge }> {
   const wsUrl = new URL(`${baseUrl}/api/v1/room/${roomId}`);
   wsUrl.protocol = wsUrl.protocol === "https:" ? "wss:" : "ws:";
-  wsUrl.searchParams.set("room", roomId);
-  wsUrl.searchParams.set("t", String(timestamp));
-  wsUrl.searchParams.set("pk", machine.keys.publicVerificationKey);
-  wsUrl.searchParams.set("sig", signature);
+  wsUrl.search = (await machineAuthParams(roomId, machine)).toString();
 
   // Passed as a string, not the URL object: @cloudflare/workers-types
   // narrows the ambient WebSocket constructor's param type to string-only,

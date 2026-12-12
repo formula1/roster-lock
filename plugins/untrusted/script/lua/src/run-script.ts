@@ -17,16 +17,74 @@ const RNG_OVERRIDE_LUA = `
     end
     math = _m
   end
-  function math.random(m, n)
-    if m == nil and n == nil then return randomFloat() end
-    if n == nil then return randomInt(1, m) end
-    return randomInt(m, n)
+  -- Lua 5.4 semantics: math.random() is a float in [0, 1), math.random(m)
+  -- an integer in [1, m], math.random(m, n) an integer in [m, n]. randomInt
+  -- excludes its upper bound, hence the + 1. math.random(0) (a raw 64-bit
+  -- integer in Lua) is rejected: it can't round-trip through JSON.
+  do
+    local tointeger = math.tointeger
+    local function integerArg(value, position)
+      local integer = tointeger(value)
+      if integer == nil then
+        error("bad argument #" .. position .. " to 'random' (number has no integer representation)", 3)
+      end
+      return integer
+    end
+    function math.random(m, n)
+      if m == nil and n == nil then return randomFloat() end
+      local low, high
+      if n == nil then
+        low, high = 1, integerArg(m, 1)
+        if high == 0 then error("bad argument #1 to 'random' (math.random(0) is not supported)", 2) end
+      else
+        low, high = integerArg(m, 1), integerArg(n, 2)
+      end
+      if low > high then error("bad argument #" .. (n == nil and 1 or 2) .. " to 'random' (interval is empty)", 2) end
+      return randomInt(low, high + 1)
+    end
   end
   function math.randomseed() error("math.randomseed is disabled") end
 `;
 
+// require() runs inside the script's own Lua thread, so required code counts
+// toward the gas limit like everything else. The host only finds the source
+// (globals.requireScript is synchronous); loading, caching by resolved path,
+// and cycle detection happen here. Like Lua's own require, a module that
+// returns nothing is cached as true.
+const REQUIRE_LUA = `
+  do
+    local requireSource = __requireSource
+    __requireSource = nil
+    local cache, loading = {}, {}
+    local currentPath = __entryPath
+    __entryPath = nil
+    function require(path)
+      local found = requireSource(path, currentPath)
+      local key = found.path
+      if cache[key] ~= nil then return cache[key] end
+      if found.type == "config" then
+        cache[key] = found.value
+        return found.value
+      end
+      if loading[key] then error("Circular require: " .. key, 2) end
+      local chunk, loadError = load(found.content, "@" .. key, "t")
+      if not chunk then error(loadError, 0) end
+      loading[key] = true
+      local previousPath = currentPath
+      currentPath = key
+      local ok, result = pcall(chunk)
+      currentPath = previousPath
+      loading[key] = nil
+      if not ok then error(result, 0) end
+      if result == nil then result = true end
+      cache[key] = result
+      return result
+    end
+  end
+`;
+
 export const runLuaScript: UntrustedScript<any>["runScript"] = async function(
-  globals, input, script, initialMethod
+  globals, input, script, initialMethod, scriptPath
 ) {
   const factory = getFactory();
   const lua = await factory.createEngine();
@@ -55,12 +113,9 @@ export const runLuaScript: UntrustedScript<any>["runScript"] = async function(
       globals.getAvailablePieces(pieceType)
     );
 
-    // Module loader — sync or async depending on the host
-    lua.global.set("require", (relativePath: string) =>
-      globals.requireScript(relativePath, (fullPath, newContent) =>
-        lua.doString(`return (function() ${newContent} end)()`)
-      )
-    );
+    // Module lookup - see REQUIRE_LUA, which wraps this and then hides it.
+    lua.global.set("__requireSource", (path: string, fromPath: string) => globals.requireScript(path, fromPath));
+    lua.global.set("__entryPath", scriptPath);
 
     // Input globals
     lua.global.set("scriptPurpose", input.type);
@@ -97,6 +152,8 @@ export const runLuaScript: UntrustedScript<any>["runScript"] = async function(
       debug = nil
 
       ${RNG_OVERRIDE_LUA}
+
+      ${REQUIRE_LUA}
 
       local _fn, _err = load(__userScript, "@script", "t")
       if not _fn then error(_err) end

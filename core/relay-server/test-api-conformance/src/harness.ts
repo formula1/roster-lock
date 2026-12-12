@@ -7,7 +7,10 @@
 // and none of the local admin settings are passed.
 // adminApiKey: ADMIN_API_KEY, the bearer key scripts use on the matchmaker
 // routes in either mode.
-type CommonHarnessConfig = { adminApiKey?: string };
+// pluginManifestCommit: PLUGIN_MANIFEST_COMMIT, the relay's plugin pin ("main"
+// or a full commit hash). pluginManifestRepo: PLUGIN_MANIFEST_REPO, the git
+// clone URL "main" is looked up in.
+type CommonHarnessConfig = { adminApiKey?: string, pluginManifestCommit?: string, pluginManifestRepo?: string };
 
 export type LocalAuthHarnessConfig = CommonHarnessConfig & {
   auth: "local";

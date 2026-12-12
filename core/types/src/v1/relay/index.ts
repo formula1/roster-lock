@@ -12,7 +12,19 @@ export type RoomConfig = {
   roomId: string;
   rosterConfigHash: string;
   machines: RoomMachine[];
+  // The official repo commit whose plugin-manifest.json every machine in this
+  // room installs plugins from, so they all run the same plugin code. Taken
+  // from the relay's PLUGIN_MANIFEST_COMMIT (main's commit at the time, or a
+  // fixed hash) when the room is created, so main moving or a relay redeploy
+  // can't change it mid-room. null when the relay doesn't pin
+  // one (machines then keep whatever they have installed).
+  pluginManifestCommit: string | null;
 }
+
+// GET /api/v1/plugin-manifest (the relay's current pin, for syncing plugins
+// before joining a queue) and GET /api/v1/room/:roomId/plugin-manifest (the
+// room's own pin).
+export type RelayPluginManifest = { commit: string | null };
 
 export type RoomCoordinator = {
   successWebhookUrl: string;

@@ -8,7 +8,7 @@ import { V1Env } from "../globals/types";
 export const wsHandler: WebSocketHandlerCallback = async function(
   this: V1Env, { ws: gameWebSocket }, params, next
 ){
-  const { fileDB, pluginRuntime, gameCompletionContext } = this;
+  const { fileDB, pluginRuntime, gameCompletionContext, pluginPin } = this;
   try {
     const gameBridge = new MessageBridge((message)=>gameWebSocket.send(JSON.stringify(message)));
     gameWebSocket.on("message", (message)=>{
@@ -20,7 +20,7 @@ export const wsHandler: WebSocketHandlerCallback = async function(
         onState: (state)=>{gameBridge.sendEvent("room-state", state)},
         onDownloadProgress: (event)=>{gameBridge.sendEvent("download-progress", event)},
         onMachines: (machines)=>{gameBridge.sendEvent("room-machines", machines)},
-      }, (relayRoomId, ctx)=>{ gameCompletionContext.set(relayRoomId, ctx); });
+      }, (relayRoomId, ctx)=>{ gameCompletionContext.set(relayRoomId, ctx); }, pluginPin);
     });
     gameBridge.sendEvent("ready", {});
   }catch(e){

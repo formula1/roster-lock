@@ -3,21 +3,32 @@ import { runTSScript } from '../src/run-script';
 import TS_RUNNER from '../src/index';
 import json5 from '@roster-lock/untrusted-config-json5';
 
-function makeGlobals(modules: Record<string, string> = {}) {
+type Source = { type: 'script', content: string } | { type: 'config', value: unknown };
+
+// A stand-in for plugin-runtime's requireScript. Mirrors its resolution for
+// the simple cases here: "./" and a leading "/" are dropped, and an
+// extensionless name also matches "<name>.ts". Records every call so tests can
+// check the base path the runner passes.
+function makeGlobals(sources: Record<string, Source> = {}, requireCalls: Array<{ path: string, fromPath: string }> = []) {
   return {
     randomFloat: () => 0.5,
     randomInt: (min: number) => min,
     shuffleIndexes: (length: number) => Array.from({ length }, (_, i) => i),
     getPieceMeta: (_type: string, id: string) => ({ id }),
     getAvailablePieces: () => [] as string[],
-    // Return the module source synchronously so QuickJS can load it without
-    // going through the Asyncify suspension path, which hangs in vitest threads.
-    requireScript: (path: string, _runCode: unknown) => {
-      const content = modules[path];
-      if (content === undefined) throw new Error(`Module not found: ${path}`);
-      return content;
+    log: () => {},
+    requireScript: (path: string, fromPath: string) => {
+      requireCalls.push({ path, fromPath });
+      const key = path.replace(/^(\.?\/)+/, '');
+      const found = [key, key + '.ts'].find((candidate) => sources[candidate]);
+      if (!found) throw new Error(`Module not found: ${key}`);
+      return { path: found, ...sources[found] };
     },
   } as any;
+}
+
+function run(globals: unknown, script: string, method = 'main', scriptPath = 'main.ts') {
+  return runTSScript(globals as any, basicInput, script, method, scriptPath);
 }
 
 const basicInput = {
@@ -28,21 +39,55 @@ const basicInput = {
 };
 
 describe('runTSScript', () => {
+  it('declares a runtime version', () => {
+    expect(TS_RUNNER.runtimeVersion).toBe(1);
+  });
+
+  it('resolves imports relative to the importing module, including nested ones', async () => {
+    const requireCalls: Array<{ path: string, fromPath: string }> = [];
+    const globals = makeGlobals({
+      'lib/a.ts': { type: 'script', content: `import { b } from "./b.ts"; export const a: number = b + 1;` },
+      'lib/b.ts': { type: 'script', content: `export const b: number = 10;` },
+    }, requireCalls);
+    // The fake drops "./" rather than resolving it, so it needs the full key
+    // in the nested import's resolved name - what matters here is fromPath.
+    globals.requireScript = ((inner) => (path: string, fromPath: string) => (
+      inner(path === './b.ts' ? 'lib/b.ts' : path, fromPath)
+    ))(globals.requireScript);
+    const script = `
+      async function main() {
+        const { a } = await import("./lib/a.ts");
+        return a;
+      }
+    `;
+    expect(await run(globals, script, 'main', 'scripts/main.ts')).toBe(11);
+    expect(requireCalls.filter((c) => c.fromPath !== '')).toEqual([
+      { path: './lib/a.ts', fromPath: 'scripts/main.ts' },
+      { path: 'lib/b.ts', fromPath: 'lib/a.ts' },
+    ]);
+  });
+
+  it('counts imported code toward the cycle limit', async () => {
+    const globals = makeGlobals({ 'spin.ts': { type: 'script', content: `while (true) {} export {};` } });
+    const script = `async function main() { await import("./spin.ts"); return 1; }`;
+    await expect(run(globals, script)).rejects.toThrow();
+  });
+
   it('runs a basic script and returns a value', async () => {
     const script = `async function main() { return 42; }`;
-    const result = await runTSScript(makeGlobals(), basicInput, script, 'main');
+    const result = await run(makeGlobals(), script);
     expect(result).toBe(42);
   });
 
   it('imports a module via dynamic import', async () => {
-    const modules = { 'module': `export const value = 99;` };
+    const modules = { 'module.ts': { type: 'script' as const, content: `export const value = 99;` } };
     const script = `
       async function main() {
         const { value } = await import("./module");
         return value;
       }
     `;
-    const result = await runTSScript(makeGlobals(modules), basicInput, script, 'main');
+    const result = await run(makeGlobals(modules), script);
     expect(result).toBe(99);
   });
 
@@ -55,18 +100,14 @@ describe('runTSScript', () => {
     // Parse ahead of time and keep requireScript synchronous — see the note
     // above makeGlobals about QuickJS hanging on the Asyncify suspension path.
     const parsed = await json5.runConfig(configSource);
-    const globals = makeGlobals();
-    globals.requireScript = (path: string) => {
-      if (path !== 'data.json5') throw new Error(`Module not found: ${path}`);
-      return TS_RUNNER.exportConfig(parsed);
-    };
+    const globals = makeGlobals({ 'data.json5': { type: 'config', value: parsed } });
     const script = `
       async function main() {
         const data = await import("./data.json5");
         return data.default.value;
       }
     `;
-    const result = await runTSScript(globals, basicInput, script, 'main');
+    const result = await run(globals, script);
     expect(result).toBe(99);
   });
 
@@ -78,27 +119,27 @@ describe('runTSScript', () => {
       }
     `;
     await expect(
-      runTSScript(makeGlobals(), basicInput, script, 'main')
+      run(makeGlobals(), script)
     ).rejects.toThrow('Module not found: missing');
   });
 
   it('throws when the initial method is not defined', async () => {
     const script = `async function notMain() { return 1; }`;
     await expect(
-      runTSScript(makeGlobals(), basicInput, script, 'main')
+      run(makeGlobals(), script)
     ).rejects.toThrow('No main function defined in script');
   });
 
   it('enforces the cycle limit on infinite loops', async () => {
     const script = `async function main() { while (true) {} }`;
     await expect(
-      runTSScript(makeGlobals(), basicInput, script, 'main')
+      run(makeGlobals(), script)
     ).rejects.toThrow();
   });
 
   it('uses our RNG for Math.random', async () => {
     const script = `async function main() { return Math.random(); }`;
-    const result = await runTSScript(makeGlobals(), basicInput, script, 'main');
+    const result = await run(makeGlobals(), script);
     expect(result).toBe(0.5);
   });
 
@@ -112,7 +153,7 @@ describe('runTSScript', () => {
         return 'done';
       }
     `;
-    const result = await runTSScript(makeGlobals(), basicInput, script, 'main');
+    const result = await run(makeGlobals(), script);
     expect(result).toBe('done');
   });
 });

@@ -11,11 +11,11 @@ import { resolve as pathResolve, join as pathJoin } from "node:path";
 import { PLUGIN_TYPES } from "@roster-lock/plugin-runtime";
 
 const __root = pathResolve(__dirname, "..");
-const PLUGIN_ROOTS = ["plugins/download", "plugins/untrusted"];
+const PLUGIN_ROOTS = ["plugins/download", "plugins/untrusted", "plugins/game-launcher"];
 const MANIFEST_PATH = pathJoin(__root, "plugin-manifest.json");
 
 type OfficialPluginEntry = { version: string; priority?: number };
-type OfficialManifest = { plugins: Record<string, OfficialPluginEntry> };
+type OfficialManifest = { plugins: Record<string, OfficialPluginEntry>, revoked?: Record<string, Array<string>> };
 
 async function* findPackagesInFolder(folderPath: string): AsyncGenerator<string> {
   const stat = await fsStat(folderPath);
@@ -46,6 +46,13 @@ Promise.resolve().then(async () => {
       const packageJsonPath = pathJoin(packageDir, "package.json");
       const packageJson = JSON.parse(await readFile(packageJsonPath, "utf8"));
 
+      // Machines install from npm, which private packages never reach
+      // (e.g. game-launcher-headless, a test fixture).
+      if (packageJson.private) {
+        console.warn(`${packageDir} is private - skipping`);
+        continue;
+      }
+
       const pluginType = packageJson["roster-lock"]?.pluginType;
       if (!pluginType) {
         console.warn(`${packageDir} has no roster-lock.pluginType - skipping`);
@@ -64,8 +71,14 @@ Promise.resolve().then(async () => {
     }
   }
 
+  // `revoked` is maintained by hand (semver ranges of known-bad versions per
+  // package - machines refuse a relay-pinned commit that pins one), so keep
+  // whatever the current file has.
+  const existing: Partial<OfficialManifest> = await readFile(MANIFEST_PATH, "utf8")
+    .then((text) => JSON.parse(text), () => ({}));
   const manifest: OfficialManifest = {
     plugins: Object.fromEntries(Object.entries(plugins).sort(([a], [b]) => a.localeCompare(b))),
+    revoked: existing.revoked ?? {},
   };
 
   await writeFile(MANIFEST_PATH, JSON.stringify(manifest, null, 2) + "\n");

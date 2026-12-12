@@ -37,8 +37,12 @@ export function PieceSelectionConfigPage(){
   const pieceType = params.pieceType;
 
   const pieceConfig = value.selection.piece[pieceType || ""];
+  const definition = value.engine.pieceDefinitions[pieceType || ""];
+  // Mandatory / on-demand pieces have no selection config, but still have
+  // piece meta to edit.
+  const configOptional = !!definition && isStrategyUnselectable(definition);
 
-  if(!pieceType || !pieceConfig){
+  if(!pieceType || (!pieceConfig && !configOptional)){
     return (
       <>
         <h1>Piece Not Found</h1>
@@ -56,7 +60,7 @@ export function PieceSelectionConfigPage(){
       pieceType={pieceType}
       value={pieceConfig}
       onChange={pieceConfig =>
-        onChange(old => updatePiece(old, pieceType, pieceConfig))
+        pieceConfig && onChange(old => updatePiece(old, pieceType, pieceConfig))
       }
     />
   );
@@ -65,7 +69,7 @@ export function PieceSelectionConfigPage(){
 
 export function PieceSelectionConfig(
   { pieceType, value, onChange }: (
-    & InputProps<SelectionConfig>
+    & InputProps<SelectionConfig | undefined>
     & { pieceType: string }
   )
 ) {
@@ -94,7 +98,7 @@ export function PieceSelectionConfig(
         </span>
         {!isStrategyUnselectable(defintion) && (
           <select
-            value={value.type}
+            value={value?.type}
             onChange={(e)=>{
               const config = SELECTION_FORMS[e.target.value];
               if(!config) throw new Error("Missing Selection Type")
@@ -120,6 +124,7 @@ export function PieceSelectionConfig(
       </div>
 
       {
+        !value ? null :
         value.type === "unselectable" ? (
           <UnselectableSelectionInput
             value={value}

@@ -8,4 +8,8 @@ export const DEFAULT_PLUGIN_DIR = pathJoin(os.homedir(), "roster-lock", "plugins
 // branch - a bare repo/blob URL would serve HTML, not the manifest's JSON.
 export const DEFAULT_REPO_URL = "https://raw.githubusercontent.com/formula1/roster-lock/main";
 
+// The same repo without a ref, for fetching plugin-manifest.json at a pinned
+// commit (see pinned-manifest.ts).
+export const OFFICIAL_RAW_REPO_URL = "https://raw.githubusercontent.com/formula1/roster-lock";
+
 export const manifestUrlFromRepo = (repoUrl: string): string => `${repoUrl}/plugin-manifest.json`;

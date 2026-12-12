@@ -27,11 +27,17 @@ export function uint8ArrayToHex(array: Uint8Array){
     .join('');
 }
 
+const HEX_REGEX = /^(?:[0-9a-fA-F]{2})*$/;
+
+// Throws on anything that isn't whole hex bytes, rather than silently turning
+// bad pairs into 0 or dropping an odd trailing character.
 export function hexToUint8Array(hexStr: string){
-  return Uint8Array.from(
-    hexStr.match(/.{2}/g)!,
-    b => parseInt(b, 16)
-  );
+  if(!HEX_REGEX.test(hexStr)) throw new Error("Invalid hex string");
+  const bytes = new Uint8Array(hexStr.length / 2);
+  for(let i = 0; i < bytes.length; i++){
+    bytes[i] = parseInt(hexStr.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
 }
 
 

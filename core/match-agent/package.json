@@ -1,6 +1,6 @@
 {
   "name": "@roster-lock/match-agent",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "To be used in game to ensure all peices are ready",
   "keywords": [
     "roster-lock",
@@ -56,7 +56,7 @@
     "vitest": "^4.1.5"
   },
   "dependencies": {
-    "@roster-lock/plugin-runtime": "workspace:^",
+    "@roster-lock/plugin-runtime": "workspace:*",
     "@roster-lock/shared": "workspace:*",
     "@roster-lock/types": "workspace:*",
     "@roster-lock/utils": "workspace:*",

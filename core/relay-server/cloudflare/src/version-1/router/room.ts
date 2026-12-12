@@ -15,6 +15,7 @@ export const app = new Hono<{ Bindings: Env }>();
 
 import { RoomMachine, RoomCoordinator } from '../types';
 import { roomCoordinatorCaster } from './coordinator';
+import { pluginManifestCommit, PluginManifestUnavailableError } from '../../plugin-manifest';
 type CreateRoomBody = {
   rosterConfig: any;
 
@@ -77,6 +78,15 @@ app.post('/', async (c)=> {
   );
   if(!isValid) return c.json({ error: 'Invalid signature' }, 401);
   
+  // Resolved before anything is created - a room has to know its pin.
+  let roomPluginManifestCommit: string | null;
+  try {
+    roomPluginManifestCommit = await pluginManifestCommit(c.env);
+  } catch (e) {
+    if (e instanceof PluginManifestUnavailableError) return c.json({ error: e.message }, 503);
+    throw e;
+  }
+
   const roomId = crypto.randomUUID();
   const full_hashBuffer = await createShaFromJSON(body.rosterConfig);
   if(body.rosterConfigHash !== full_hashBuffer){
@@ -99,6 +109,7 @@ app.post('/', async (c)=> {
       roomId,
       rosterConfigHash: full_hashBuffer,
       machines: body.machines,
+      pluginManifestCommit: roomPluginManifestCommit,
     } satisfies RoomConfig),
   });
 
@@ -155,6 +166,27 @@ app.get('/:roomId/machines', async (c) => {
       headers: c.req.raw.headers,
     }) as unknown as Response;
 
+  }catch(e){
+    if(e instanceof HTTPError){
+      return c.json({ error: e.message }, e.statusCode);
+    }
+    return c.json({ error: 'Internal Server Error' }, 500);
+  }
+});
+
+// The room's plugin pin (authenticated machine only, like /machines)
+app.get('/:roomId/plugin-manifest', async (c) => {
+  try {
+    const roomId = c.req.param('roomId');
+    await ensureRoomExists(c.env.DB, roomId);
+    const room = c.env.ROOM.get(c.env.ROOM.idFromName(roomId));
+
+    const url = new URL(c.req.url);
+    url.pathname = '/plugin-manifest';
+
+    return room.fetch(url, {
+      headers: c.req.raw.headers,
+    }) as unknown as Response;
   }catch(e){
     if(e instanceof HTTPError){
       return c.json({ error: e.message }, e.statusCode);

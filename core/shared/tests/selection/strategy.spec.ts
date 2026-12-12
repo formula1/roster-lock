@@ -4,7 +4,7 @@ import { RosterLockV1Config } from "@roster-lock/types";
 
 import { ROSTERLOCK_V1_CASTER_JSONSCHEMA } from "../../src/match-lock-file/match-config/version-1/lock/index.js";
 import { ROSTERLOCK_V1_DRAFT_CASTER_JSONSCHEMA } from "../../src/match-lock-file/match-config/version-1/draft/index.js";
-import { EMPTY_ROSTER_LOCK } from "../../src/match-lock-file/match-config/version-1/usage/empty-configs.js";
+import { EMPTY_ROSTER_LOCK, fitSelectionToStrategies } from "../../src/match-lock-file/match-config/version-1/usage/empty-configs.js";
 
 type Strategy = RosterLockV1Config["engine"]["pieceDefinitions"][string]["selectionStrategy"];
 
@@ -71,5 +71,36 @@ describe("selection config must fit the engine's selectionStrategy", () => {
     };
     const result = ROSTERLOCK_V1_DRAFT_CASTER_JSONSCHEMA.safeCast(draft);
     expect(result.valid ? [] : result.error.map((e) => e.message)).toEqual([]);
+  });
+});
+
+describe("fitSelectionToStrategies", () => {
+  it("leaves mandatory and on-demand pieces with no selection config", () => {
+    for(const strategy of ["mandatory", "on demand"] as const){
+      for(const fitted of [
+        fitSelectionToStrategies(lockWith(strategy)),
+        fitSelectionToStrategies(lockWith(strategy, NORMAL)),
+        fitSelectionToStrategies(lockWith(strategy, { type: "unselectable" })),
+      ]){
+        expect("stage" in fitted.selection.piece).toBe(false);
+        expect(errorsOf(fitted)).toEqual([]);
+      }
+    }
+  });
+
+  it("gives shared and personal pieces an empty normal config in place of a missing one or the placeholder", () => {
+    for(const strategy of ["shared", "personal"] as const){
+      for(const fitted of [fitSelectionToStrategies(lockWith(strategy)), fitSelectionToStrategies(lockWith(strategy, { type: "unselectable" }))]){
+        expect(fitted.selection.piece["stage"].type).toBe("normal");
+        expect(errorsOf(fitted).join("\n")).not.toMatch(/unselectable|no selection config/);
+      }
+    }
+  });
+
+  it("leaves a real config on a selectable piece alone, and doesn't modify its input", () => {
+    const lock = lockWith("shared", { type: "game-controlled" });
+    const before = JSON.stringify(lock);
+    expect(fitSelectionToStrategies(lock).selection.piece["stage"]).toEqual({ type: "game-controlled" });
+    expect(JSON.stringify(lock)).toBe(before);
   });
 });

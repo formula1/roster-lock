@@ -1,9 +1,5 @@
-
-import { dirname, resolve as pathResolve, join as pathJoin } from "path";
 import { fileExtension } from "@roster-lock/utils";
-
-import { RosterLockV1Config, UntrustedConfig } from "@roster-lock/types";
-import { UntrustedScript } from "@roster-lock/types";
+import { RosterLockV1Config, UntrustedConfig, UntrustedScript, RequiredSource } from "@roster-lock/types";
 
 type ScriptDictionary = RosterLockV1Config["selection"]["scriptDictionary"];
 
@@ -19,114 +15,102 @@ export class ScriptImportError extends Error {
   }
 }
 
-export class RequiredModule<T> {
-  public loadedModules: Map<string, T> = new Map();
-  public loadingStack: Array<string> = [];
-  constructor(
-    public availableScripts: ScriptDictionary,
-    public currentScriptPath: string,
-    public scriptType: UntrustedScript<any>,
-    public untrustedConfigs: Array<UntrustedConfig>,
-  ){}
-  async require(
-    targetScriptpath: string,
-    runCode: (newPath: string, content: string)=>Promise<T>,
-  ){
-    const fromPath = this.currentScriptPath;
-
-    const resolvedPath = resolveScriptPath(
-      this.availableScripts, this.scriptType, fromPath, targetScriptpath
-    );
-
-    const module = this.loadedModules.get(resolvedPath);
-    if(typeof module !== "undefined") return module;
-
-    if(this.loadingStack.includes(resolvedPath)){
-      const cycle = [...this.loadingStack, resolvedPath].join(" -> ");
-      throw new ScriptImportError(targetScriptpath, fromPath, `Circular dependency detected: ${cycle}`);
-    }
-
-    const previousFile = fromPath;
-    this.loadingStack.push(resolvedPath);
-    this.currentScriptPath = resolvedPath;
-
-    try {
-      const { content } = this.availableScripts[resolvedPath];
-      const extension = fileExtension(resolvedPath);
-      if(!extension){
-        throw new ScriptImportError(targetScriptpath, fromPath,
-          "Filename needs an extension, requires: " + JSON.stringify(this.scriptType.extensions)
-        );
-      }
-
-      const newModule = await (async (): Promise<T> => {
-        if(this.scriptType.extensions.includes(extension)){
-          return runCode(resolvedPath, content);
-        }
-        const configHandler = this.untrustedConfigs.find(c => c.extensions.includes(extension));
-        if(!configHandler){
-          throw new ScriptImportError(targetScriptpath, fromPath,
-            `Unsupported extension "${extension}", supports: ${JSON.stringify(
-              collectAllSupportedExtensions(this)
-            )}`
-          );
-        }
-        return this.scriptType.exportConfig(await configHandler.runConfig(content));
-      })();
-
-      this.loadedModules.set(resolvedPath, newModule);
-      return newModule;
-    }catch(e){
-      if(e instanceof ScriptImportError) throw e;
-      throw new ScriptImportError(targetScriptpath, fromPath, e);
-    }finally{
-      this.loadingStack.pop();
-      this.currentScriptPath = previousFile;
-    }
-  }
+// Script dictionary keys are paths relative to the lock's script root, "/"
+// separated ("lib/limits.lua"). Older keys may carry a leading "/" or "./",
+// and Windows-authored ones backslashes - all of those name the same file.
+export function canonicalScriptPath(key: string): string {
+  return key.replace(/\\/g, "/").replace(/^(\.?\/)+/, "");
 }
 
+// Resolves `target` as written in a require/import in the script at
+// `fromPath`, inside the dictionary's own root. It never touches the real
+// filesystem or the process's working directory. A leading "/" means the
+// dictionary root; ".." can't climb above it.
 export function resolveScriptPath(
-  availableScripts: ScriptDictionary,
-  scriptType: UntrustedScript<any>,
-  currentScriptPath: string,
-  targetScriptpath: string,
-){
-  // Handle different import styles
-  // require("lib/balance") -> scripts/lib/balance.lua
-  // require("./utils") -> scripts/utils.lua
-  // require("utils") -> scripts/utils.lua
-  
+  dictionary: ScriptDictionary,
+  scriptType: Pick<UntrustedScript<any>, "extensions" | "directoryFile">,
+  fromPath: string,
+  target: string,
+): string {
+  const keys = new Map(Object.keys(dictionary).map((key) => [canonicalScriptPath(key), key]));
+  const normalizedTarget = target.replace(/\\/g, "/");
+  if(!normalizedTarget) throw new ScriptImportError(target, fromPath, "Empty path");
 
-  const currentDir = dirname(currentScriptPath);
-  
-  // Resolve relative to scripts directory
-  const resolvedPath = pathResolve(currentDir, targetScriptpath);
-  if(availableScripts[resolvedPath]) return resolvedPath;
-
-  // Add .lua extension if not present
-  // Support for multiple for example typescript/javascript
-  for(const extension of scriptType.extensions){
-    const resolvedPathWithExt = resolvedPath + extension;
-    if(availableScripts[resolvedPathWithExt]) return resolvedPathWithExt;
-  }
-
-  if(scriptType.directoryFile){
-    for(const file of scriptType.directoryFile){
-      const resolvedPathIndex = pathJoin(resolvedPath, file);
-      if(availableScripts[resolvedPathIndex]) return resolvedPathIndex;
+  const segments = normalizedTarget.startsWith("/")
+    ? []
+    : canonicalScriptPath(fromPath).split("/").slice(0, -1);
+  for(const segment of normalizedTarget.split("/")){
+    if(segment === "" || segment === ".") continue;
+    if(segment === ".."){
+      if(segments.length === 0){
+        throw new ScriptImportError(target, fromPath, "Path climbs above the script root");
+      }
+      segments.pop();
+      continue;
     }
+    segments.push(segment);
   }
-  throw new ScriptImportError(
-    targetScriptpath, currentScriptPath, "Script Not Found"
-  );
+  const base = segments.join("/");
+
+  const candidates = [
+    base,
+    ...scriptType.extensions.map((extension) => base + extension),
+    ...scriptType.directoryFile.map((file) => base ? `${base}/${file}` : file),
+  ];
+  for(const candidate of candidates){
+    if(candidate && keys.has(candidate)) return candidate;
+  }
+  throw new ScriptImportError(target, fromPath, "Script Not Found");
 }
 
+// Config files (json, json5, ...) are parsed once, before the script runs,
+// so requireScript can stay synchronous. A config that fails to parse only
+// fails the script that requires it.
+export type ParsedConfigs = Map<string, { ok: true, value: unknown } | { ok: false, error: string }>;
 
-function collectAllSupportedExtensions(requiredModule: RequiredModule<any>){
-    const allSupportedExtensions = [...requiredModule.scriptType.extensions];
-    for(const configHandler of requiredModule.untrustedConfigs){
-      allSupportedExtensions.push(...configHandler.extensions);
+export async function parseScriptConfigs(
+  dictionary: ScriptDictionary,
+  scriptType: Pick<UntrustedScript<any>, "extensions">,
+  untrustedConfigs: Array<UntrustedConfig>,
+): Promise<ParsedConfigs> {
+  const parsed: ParsedConfigs = new Map();
+  await Promise.all(Object.entries(dictionary).map(async ([key, { content }]) => {
+    const extension = fileExtension(key);
+    if(!extension || scriptType.extensions.includes(extension)) return;
+    const handler = untrustedConfigs.find((config) => config.extensions.includes(extension));
+    if(!handler) return;
+    try {
+      parsed.set(canonicalScriptPath(key), { ok: true, value: await handler.runConfig(content) });
+    }catch(e){
+      parsed.set(canonicalScriptPath(key), { ok: false, error: e instanceof Error ? e.message : String(e) });
     }
-    return Array.from(new Set(allSupportedExtensions));
+  }));
+  return parsed;
+}
+
+export function createRequireScript(
+  dictionary: ScriptDictionary,
+  scriptType: Pick<UntrustedScript<any>, "extensions" | "directoryFile">,
+  configs: ParsedConfigs,
+){
+  const contentByPath = new Map(Object.entries(dictionary).map(([key, { content }]) => [canonicalScriptPath(key), content]));
+  return function requireScript(target: string, fromPath: string): RequiredSource {
+    const path = resolveScriptPath(dictionary, scriptType, fromPath, target);
+    const extension = fileExtension(path);
+    if(extension && scriptType.extensions.includes(extension)){
+      return { type: "script", path, content: contentByPath.get(path)! };
+    }
+    const config = configs.get(path);
+    if(!config){
+      const supported = Array.from(new Set([
+        ...scriptType.extensions,
+        ...Array.from(configs.keys()).map((key) => fileExtension(key)).filter(Boolean),
+      ]));
+      throw new ScriptImportError(target, fromPath,
+        `Unsupported extension "${extension}", supports: ${JSON.stringify(supported)}`
+      );
+    }
+    if(!config.ok) throw new ScriptImportError(target, fromPath, config.error);
+    return { type: "config", path, value: config.value };
+  };
 }
